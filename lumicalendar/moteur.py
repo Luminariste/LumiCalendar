@@ -21,7 +21,6 @@ from .osc import EmetteurOSC
 
 journal = logging.getLogger("lumi-moteur")
 
-ACTIONS_OSC_LIBRES = ("/play", "/pause", "/replay", "/next_media", "/previous_media")
 
 
 def uptime_systeme():
@@ -66,12 +65,13 @@ class Moteur:
         self.reglages = commun.lire_reglages()
         self.mtime_reglages = self._mtime()
         self.niveaux = commun.lire_json(commun.FICHIER_NIVEAUX, {}) or {}
-        self.boucle = None          # boucle en cours : sequence, debut, fin (horodatages)
-        self.manuel = None          # lecture manuelle prioritaire
-        self.suspendu_jusqua = None  # après un arrêt pendant une plage
+        self.boucle = None           # boucle en cours : sequence, debut, fin (horodatages), pause
+        self.pause_depuis = None     # bouton Pause : horodatage du début de la pause
+        self.manuel = None           # bouton Play : lecture en continu jusqu'au Stop
+        self.suspendu_jusqua = None  # Stop pendant une plage : la plage ne reprend pas avant sa fin
+        self.plage_en_cours = None   # cle (début), boucles, jouees, terminee
         self.sequence_chargee = None
-        self.fenetre_lancee = None  # début de la plage pour laquelle on a déjà joué
-        self.refus_fin_heure = None
+        self.stoppe = False          # le MiniMad attend en pause au début de la séquence (noir)
         self.appareils = {}
         self.systeme = {}
         self.derniere_synchro_rtc = 0.0
@@ -91,15 +91,15 @@ class Moteur:
             return
         self.manuel = ancien.get("manuel")
         self.suspendu_jusqua = ancien.get("suspendu_jusqua")
+        self.pause_depuis = ancien.get("pause_depuis")
+        self.plage_en_cours = ancien.get("plage_en_cours")
+        self.stoppe = bool(ancien.get("stoppe"))
+        self.sequence_chargee = ancien.get("sequence_chargee")
         self.evenements.extendleft(reversed(ancien.get("evenements", [])[-60:]))
         boucle = ancien.get("boucle")
-        if boucle and boucle.get("fin", 0) > time.time():
+        if boucle and (boucle.get("fin", 0) > time.time() or self.pause_depuis):
             boucle.pop("en_cours", None)
             self.boucle = boucle
-            self.sequence_chargee = boucle["sequence"]
-            if boucle.get("origine") == "planning":
-                f = planning.fenetre_active(self.reglages, datetime.now())
-                self.fenetre_lancee = f["fin"] if f else datetime.now()
         self.arret_initial_fait = True
         self.noter("État précédent repris : la boucle en cours n'est pas coupée.")
 
@@ -119,6 +119,8 @@ class Moteur:
         """Envoie une commande de la liste « commandes » des réglages à chaque MiniMad."""
         for message in self.reglages["commandes"].get(commande, []):
             adresse, *arguments = message
+            for cle, valeur in valeurs.items():
+                adresse = adresse.replace("{" + cle + "}", str(valeur))
             args = []
             for a in arguments:
                 if isinstance(a, str) and a.startswith("{") and a.endswith("}"):
@@ -152,71 +154,60 @@ class Moteur:
         except OSError as erreur:
             self.noter(f"Impossible d'enregistrer les niveaux : {erreur}", logging.WARNING)
 
-    def appliquer_niveaux(self, seq):
-        """Un seul message par niveau, et seulement s'il change : chaque envoi écrit sur la SD du MiniMad."""
-        if not self.reglages["envoyer_niveaux"]:
+    def appliquer_volume(self, seq):
+        """Un seul message, et seulement si le volume change : chaque envoi écrit sur la SD du MiniMad."""
+        valeur = seq.get("volume")
+        if not self.reglages["envoyer_volume"] or valeur is None or self.niveaux.get("volume") == valeur:
             return
-        for nom, commande in (("volume", "volume"), ("luminosite", "luminosite")):
-            valeur = seq.get(nom)
-            if valeur is None:  # « inchangé » : on rétablit seulement un niveau coupé par un arrêt
-                valeur = self.niveaux.get("avant_arret", {}).get(nom)
-            if valeur is None or self.niveaux.get(nom) == valeur:
-                continue
-            self.envoyer(commande, valeur=float(valeur))
-            self.enregistrer_niveau(nom, valeur)
-            self.noter(f"{'Volume' if nom == 'volume' else 'Luminosité'} réglé à {round(valeur * 100)} % "
-                       f"pour « {seq['nom']} ».")
+        self.envoyer("volume", valeur=float(valeur))
+        self.enregistrer_niveau("volume", valeur)
+        self.noter(f"Volume réglé à {round(valeur * 100)} % pour « {seq['nom']} ».")
 
     # -- lecture ----------------------------------------------------------
-    def lancer(self, seq, origine):
+    def mode_lecture(self, index):
+        """Change le mode de lecture du MiniMad, seulement s'il est différent (écriture sur sa carte SD)."""
+        for m in self.reglages.get("modes_lecture", []):
+            if m.get("index") == index:
+                return m
+        return None
+
+    def appliquer_mode(self, index):
+        if index is None or self.niveaux.get("mode_lecture") == index:
+            return
+        self.envoyer("mode_lecture", index=index)
+        self.enregistrer_niveau("mode_lecture", index)
+        mode = self.mode_lecture(index) or {}
+        self.noter(f"Mode de lecture : {mode.get('nom', index)}.")
+
+    def lancer(self, seq, origine, pause=0.0, numero=None, total=None, relance_auto=False):
         maintenant = time.time()
-        self.appliquer_niveaux(seq)
-        if self.sequence_chargee != seq["index"] or self.reglages["charger_a_chaque_boucle"]:
-            self.envoyer("charger", index=seq["index"])
-            self.sequence_chargee = seq["index"]
-        self.envoyer("lancer", index=seq["index"])
+        if not relance_auto:  # en mode « le MiniMad boucle seul », on ne fait que compter
+            self.appliquer_volume(seq)
+            if self.sequence_chargee != seq["index"] or self.reglages["charger_a_chaque_boucle"]:
+                self.envoyer("charger", index=seq["index"])
+                self.sequence_chargee = seq["index"]
+            self.envoyer("lancer", index=seq["index"])
+            if self.stoppe:  # le MiniMad était en pause sur le noir du début
+                self.envoyer("play")
+                self.stoppe = False
+        self.pause_depuis = None
         self.boucle = {"sequence": seq["index"], "nom": seq["nom"], "debut": maintenant,
-                       "fin": maintenant + float(seq["duree"]), "origine": origine}
-        if origine == "manuel" and self.manuel and self.manuel.get("boucles") is not None:
-            self.manuel["boucles"] -= 1
-        self.noter(f"Boucle lancée : « {seq['nom']} » ({'manuel' if origine == 'manuel' else 'planning'}).")
+                       "fin": maintenant + float(seq["duree"]), "pause": float(pause),
+                       "origine": origine, "numero": numero, "total": total}
+        if origine == "manuel":
+            self.noter(f"Boucle lancée : « {seq['nom']} » (manuel, en continu).")
+        else:
+            self.noter(f"Boucle {numero} sur {total} : « {seq['nom']} ».")
 
     def arreter(self, raison):
-        methode = self.reglages["methode_arret"]
-        if methode == "sequence_noire":
-            self.envoyer("charger", index=self.reglages["sequence_noire"])
-            self.envoyer("lancer", index=self.reglages["sequence_noire"])
-            self.sequence_chargee = self.reglages["sequence_noire"]
-        elif methode == "niveaux_a_zero":
-            if self.niveaux.get("volume") != 0.0 or self.niveaux.get("luminosite") != 0.0:
-                self.niveaux["avant_arret"] = {"volume": self.niveaux.get("volume", 1.0),
-                                               "luminosite": self.niveaux.get("luminosite", 1.0)}
-            self.envoyer("luminosite", valeur=0.0)
-            self.envoyer("volume", valeur=0.0)
-            self.enregistrer_niveau("luminosite", 0.0)
-            self.enregistrer_niveau("volume", 0.0)
-        else:
-            self.envoyer("pause")
+        """Stop : retour au début de la séquence puis pause. Les séquences commencent par du noir."""
+        self.envoyer("stop")
+        if self.plage_en_cours:
+            self.plage_en_cours["lancee"] = False
         self.boucle = None
-        self.noter(f"Arrêt : {raison}.")
-
-    def cible(self, maintenant):
-        """Que doit-on jouer maintenant ? Renvoie (séquence, mode de fin, heure de fin, origine) ou None."""
-        if self.manuel:
-            fin = self.manuel.get("jusqua")
-            fin = datetime.fromtimestamp(fin) if fin else None
-            if self.manuel.get("boucles") == 0 or (fin and maintenant >= fin):
-                self.manuel = None
-                self.noter("Lecture manuelle terminée : retour au planning.")
-            else:
-                return self.manuel["sequence"], "terminer" if fin is None else self.manuel["fin_mode"], fin, "manuel"
-        fenetre = planning.fenetre_active(self.reglages, maintenant)
-        if not fenetre:
-            return None
-        if self.suspendu_jusqua and maintenant.timestamp() < self.suspendu_jusqua:
-            return None
-        p = fenetre["plage"]
-        return p["sequence"], p.get("fin_mode", "terminer"), fenetre["fin"], "planning"
+        self.pause_depuis = None
+        self.stoppe = True
+        self.noter(f"Stop : {raison}.")
 
     def tic(self):
         with self.verrou:
@@ -227,81 +218,102 @@ class Moteur:
                 self.suspendu_jusqua = None
             if t < self.pret_a:
                 return
+            fenetre = planning.fenetre_active(self.reglages, maintenant)
             if not self.arret_initial_fait:
                 self.arret_initial_fait = True
-                if (not planning.fenetre_active(self.reglages, maintenant) and not self.manuel
-                        and self.reglages["methode_arret"] != "pause"):
+                if not fenetre and not self.manuel:
                     self.arreter("hors plage au démarrage, par sécurité")
-            if self.boucle and t < self.boucle["fin"] + self.reglages["pause_entre_boucles"]:
+            if self.pause_depuis:
                 return
-            if self.boucle:
-                self.boucle = None
-            choix = self.cible(maintenant)
-            if not choix:
-                if self.fenetre_lancee:
-                    self.fenetre_lancee = None
-                    self.noter("Fin de plage : la dernière boucle est allée au bout.")
+            if self.boucle and t < self.boucle["fin"] + self.boucle.get("pause", 0):
                 return
-            index, fin_mode, fin, origine = choix
-            seq = planning.sequence(self.reglages, index)
-            if not seq:
-                self.noter(f"Séquence {index} introuvable dans les réglages.", logging.WARNING)
-                return
-            if fin_mode == "heure" and fin and maintenant + timedelta(seconds=seq["duree"]) > fin:
-                if self.refus_fin_heure != fin:
-                    self.refus_fin_heure = fin
-                    self.noter(f"Pas de nouvelle boucle : elle dépasserait {fin:%H:%M}.")
-                if origine == "manuel":
-                    self.manuel = None
-                return
-            if origine == "planning" and self.fenetre_lancee is None:
-                self.fenetre_lancee = fin
-                self.sequence_chargee = None
-            self.lancer(seq, origine)
+            self.boucle = None
+
+            if self.manuel:
+                seq = planning.sequence(self.reglages, self.manuel["sequence"])
+                if seq:
+                    return self.lancer(seq, "manuel")
+                self.manuel = None
+
+            if fenetre and self.suspendu_jusqua:
+                return  # Stop pendant la plage : on attend sa fin ou « Reprendre »
+            pc = self.plage_en_cours
+            if fenetre:
+                p = fenetre["plage"]
+                cle = fenetre["debut"].isoformat()
+                seq = planning.sequence(self.reglages, p["sequence"])
+                if not seq:
+                    return
+                if not pc or pc["cle"] != cle:
+                    # Démarrage de plage, ou reprise après coupure : on estime les boucles déjà passées.
+                    cycle = float(seq["duree"]) + float(p.get("pause", 0))
+                    deja = int((maintenant - fenetre["debut"]).total_seconds() // cycle) if cycle > 0 else 0
+                    pc = self.plage_en_cours = {"cle": cle, "boucles": p["boucles"],
+                                                "jouees": min(deja, p["boucles"]), "terminee": False}
+                    self.sequence_chargee = None
+                    self.appliquer_mode(p.get("mode_lecture"))
+                    if deja:
+                        self.noter(f"Reprise de la plage « {p.get('nom')} » en cours.")
+                pc["boucles"] = p["boucles"]  # nombre modifié pendant la plage
+                if pc["terminee"]:
+                    return
+                if pc["jouees"] < pc["boucles"] and maintenant < fenetre["fin"]:
+                    mode = self.mode_lecture(p.get("mode_lecture")) or {}
+                    auto = bool(mode.get("boucle_seul")) and pc.get("lancee", False)
+                    pc["jouees"] += 1
+                    pc["lancee"] = True
+                    return self.lancer(seq, "planning", p.get("pause", 0), pc["jouees"], pc["boucles"], auto)
+                pc["terminee"] = True
+                return self.arreter(f"fin de la plage « {p.get('nom')} », dernière boucle terminée")
+            if pc:
+                self.plage_en_cours = None
+                if not pc["terminee"]:
+                    self.arreter("fin de plage, dernière boucle terminée")
 
     # -- ordres venant de la page web ----------------------------------------
     def ordre(self, o):
         action = o.get("action")
+        t = time.time()
         with self.verrou:
-            if action == "jouer":
+            if action == "play":
+                if self.pause_depuis and self.boucle and o.get("sequence") in (None, self.boucle["sequence"]):
+                    self.envoyer("play")
+                    self.boucle["fin"] += t - self.pause_depuis
+                    self.pause_depuis = None
+                    return self.noter("Play : reprise après la pause.")
                 seq = planning.sequence(self.reglages, o.get("sequence"))
                 if not seq:
                     return self.noter("Ordre ignoré : séquence inconnue.", logging.WARNING)
-                jusqua = None
-                if o.get("jusqua"):
-                    h, m = (int(x) for x in o["jusqua"].split(":"))
-                    fin = datetime.now().replace(hour=h, minute=m, second=0, microsecond=0)
-                    if fin <= datetime.now():
-                        fin += timedelta(days=1)
-                    jusqua = fin.timestamp()
-                boucles = int(o["boucles"]) if o.get("boucles") else None
-                self.manuel = {"sequence": seq["index"], "boucles": boucles, "jusqua": jusqua,
-                               "fin_mode": o.get("fin_mode", "terminer")}
+                if self.boucle and self.boucle["sequence"] == seq["index"] and not self.pause_depuis:
+                    if self.boucle["origine"] == "planning":
+                        self.manuel = {"sequence": seq["index"]}
+                        self.boucle["origine"] = "manuel"
+                        return self.noter("Play : la lecture continue en manuel, jusqu'au Stop.")
+                    return
+                self.manuel = {"sequence": seq["index"]}
                 self.suspendu_jusqua = None
-                self.pret_a = min(self.pret_a, time.time())
-                self.sequence_chargee = None
-                self.boucle = None  # le mode manuel démarre tout de suite
-                self.noter("Lecture manuelle demandée : " + (
-                    f"{boucles} boucle(s)" if boucles else f"jusqu'à {o['jusqua']}" if jusqua else "en continu"
-                ) + ".")
-            elif action == "arret":
+                self.pret_a = min(self.pret_a, t)
+                self.lancer(seq, "manuel")
+            elif action == "pause":
+                if self.boucle and not self.pause_depuis:
+                    self.envoyer("pause")
+                    self.pause_depuis = t
+                    self.noter("Pause.")
+            elif action == "stop":
                 fenetre = planning.fenetre_active(self.reglages, datetime.now())
                 self.manuel = None
                 if fenetre:
                     self.suspendu_jusqua = fenetre["fin"].timestamp()
                 self.arreter("demandé depuis l'interface" + (
-                    f", planning suspendu jusqu'à {fenetre['fin']:%H:%M}" if fenetre else ""))
+                    f", plage suspendue jusqu'à {fenetre['fin']:%H:%M}" if fenetre else ""))
             elif action == "reprendre":
                 self.suspendu_jusqua = None
                 self.noter("Planning repris.")
-            elif action in ("volume", "luminosite"):
+            elif action == "volume":
                 valeur = max(0.0, min(1.0, float(o.get("valeur", 0))))
-                self.envoyer(action, valeur=valeur)
-                self.enregistrer_niveau(action, valeur)
-                self.noter(f"{'Volume' if action == 'volume' else 'Luminosité'} : {round(valeur * 100)} % (manuel).")
-            elif action == "osc" and o.get("adresse") in ACTIONS_OSC_LIBRES:
-                self.envoyer_brut(o["adresse"])
-                self.noter(f"Commande manuelle {o['adresse']}.")
+                self.envoyer("volume", valeur=valeur)
+                self.enregistrer_niveau("volume", valeur)
+                self.noter(f"Volume : {round(valeur * 100)} % (manuel).")
             elif action == "regler_heure":
                 self.regler_heure(float(o["timestamp"]))
             elif action == "redemarrer_minimad":
@@ -380,15 +392,16 @@ class Moteur:
             t = time.time()
             fenetre = planning.fenetre_active(self.reglages, maintenant)
             prochaine = planning.prochaine_fenetre(self.reglages, maintenant)
+            pc = self.plage_en_cours
             if t < self.pret_a:
                 mode = "attente_minimad"
+            elif self.pause_depuis:
+                mode = "pause"
             elif self.manuel:
                 mode = "manuel"
             elif self.suspendu_jusqua:
                 mode = "suspendu"
-            elif self.boucle:
-                mode = "planning"
-            elif fenetre:
+            elif self.boucle or (pc and not pc["terminee"] and fenetre):
                 mode = "planning"
             else:
                 mode = "repos"
@@ -397,8 +410,13 @@ class Moteur:
                 if not f:
                     return None
                 return {"debut": f["debut"].isoformat(), "fin": f["fin"].isoformat(),
-                        "nom": f["plage"].get("nom"), "sequence": f["plage"]["sequence"]}
+                        "nom": f["plage"].get("nom"), "sequence": f["plage"]["sequence"],
+                        "boucles": f["plage"].get("boucles")}
 
+            boucle = None
+            if self.boucle:
+                reference = self.pause_depuis or t
+                boucle = dict(self.boucle, en_cours=reference < self.boucle["fin"], ecoule=reference - self.boucle["debut"])
             return {
                 "version": VERSION,
                 "simulation": self.simulation,
@@ -406,14 +424,19 @@ class Moteur:
                 "maintenant": maintenant.isoformat(timespec="seconds"),
                 "mode": mode,
                 "pret_dans": max(0, int(self.pret_a - t)),
-                "boucle": dict(self.boucle, en_cours=t < self.boucle["fin"]) if self.boucle else None,
+                "boucle": boucle,
+                "pause_depuis": self.pause_depuis,
                 "manuel": self.manuel,
                 "suspendu_jusqua": self.suspendu_jusqua,
+                "plage_en_cours": pc,
+                "boucles_restantes": max(0, pc["boucles"] - pc["jouees"]) if pc and not pc["terminee"] else None,
+                "stoppe": self.stoppe,
+                "sequence_chargee": self.sequence_chargee,
                 "fenetre": plage(fenetre),
                 "prochaine": plage(prochaine),
                 "appareils": list(self.appareils.values()),
                 "systeme": self.systeme,
-                "niveaux": self.niveaux,
+                "niveaux": {"volume": self.niveaux.get("volume"), "mode_lecture": self.niveaux.get("mode_lecture")},
                 "evenements": list(self.evenements)[-40:],
             }
 

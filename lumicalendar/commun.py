@@ -14,8 +14,6 @@ FICHIER_NIVEAUX = os.path.join(DOSSIER_DONNEES, "niveaux.json")
 DOSSIER_MAJ = os.path.join(DOSSIER_DONNEES, "maj")
 FICHIER_ETAT = os.path.join(DOSSIER_RUN, "etat.json")
 
-METHODES_ARRET = ("sequence_noire", "niveaux_a_zero", "pause")
-FINS = ("terminer", "heure")
 
 REGLAGES_DEFAUT = {
     "nom_installation": "Un oiseau de passage",
@@ -25,25 +23,29 @@ REGLAGES_DEFAUT = {
         {"nom": "PixLite A à H", "ip": "192.168.0.50"},
         {"nom": "PixLite I à P", "ip": "192.168.0.51"},
     ],
+    # Les séquences commencent et finissent par du noir. Seul le volume est réglé par séquence :
+    # la luminosité reste toujours à fond.
     "sequences": [
-        {"index": 1, "nom": "Séquence principale", "duree": 418.1, "volume": 0.8, "luminosite": None},
+        {"index": 0, "nom": "Séquence principale", "duree": 418.1, "volume": 0.8},
     ],
-    # Arrêt manuel : le MiniMad n'a pas de commande OSC « stop » documentée.
-    # sequence_noire : charge la séquence noire (index ci-dessous).
-    # niveaux_a_zero : luminosité et volume à 0 (2 écritures sur la carte SD du MiniMad).
-    # pause : met en pause (attention : l'image peut rester figée allumée).
-    "methode_arret": "sequence_noire",
-    "sequence_noire": 0,
-    "pause_entre_boucles": 0.5,
+    # Modes de lecture du MiniMad (/playback_mode/N). Les numéros sont ceux de la liste de la fenêtre
+    # d'export MadMapper, en comptant à partir de 0. Seul le 1 est confirmé par la doc garageCube.
+    # boucle_seul : le MiniMad enchaîne les boucles tout seul, LumiCalendar ne fait que compter et arrêter.
+    "modes_lecture": [
+        {"index": 1, "nom": "Répéter la liste des séquences", "boucle_seul": True},
+    ],
     "attente_demarrage_minimad": 90,
-    "envoyer_niveaux": True,
+    "envoyer_volume": True,
     "charger_a_chaque_boucle": False,
     "commandes": {
         "charger": [["/media_index", "{index}"]],
         "lancer": [["/replay"]],
-        "volume": [["/master_audio_level", "{valeur}"]],
-        "luminosite": [["/master_luminosity", "{valeur}"]],
+        "play": [["/play"]],
         "pause": [["/pause"]],
+        # Stop : retour au début de la séquence (noir) puis pause. Un Play repart proprement.
+        "stop": [["/replay"], ["/pause"]],
+        "volume": [["/master_audio_level", "{valeur}"]],
+        "mode_lecture": [["/playback_mode/{index}"]],
         "eteindre": [["/shutdown", 1]],
     },
     "ssh_minimad": "pi",
@@ -54,9 +56,10 @@ REGLAGES_DEFAUT = {
             "jours": [0, 1, 2, 3, 4, 5, 6],
             "date": None,
             "debut": "17:30",
-            "fin": "23:00",
-            "sequence": 1,
-            "fin_mode": "terminer",
+            "boucles": 39,
+            "pause": 0,
+            "sequence": 0,
+            "mode_lecture": None,
             "active": True,
             "eteint": False,
         }
@@ -100,6 +103,8 @@ def completer(reglages):
     for cle, valeur in (reglages or {}).items():
         if cle == "commandes" and isinstance(valeur, dict):
             resultat["commandes"].update(valeur)
+        elif cle == "plages":
+            resultat["plages"] = valeur
         else:
             resultat[cle] = valeur
     return resultat
@@ -141,31 +146,28 @@ def valider(reglages):
         index_vus.add(s["index"])
         _nombre(s.get("duree"), f"La durée de « {s.get('nom')} »", 1, 86400)
         s["volume"] = _nombre(s.get("volume"), "Le volume", 0, 1, vide_ok=True)
-        s["luminosite"] = _nombre(s.get("luminosite"), "La luminosité", 0, 1, vide_ok=True)
+        s.pop("luminosite", None)
         s.setdefault("nom", f"Séquence {s['index']}")
-    if r["methode_arret"] not in METHODES_ARRET:
-        raise ErreurReglages("Méthode d'arrêt inconnue.")
-    if r["methode_arret"] == "sequence_noire":
-        _nombre(r["sequence_noire"], "L'index de la séquence noire", 0, 999)
-    _nombre(r["pause_entre_boucles"], "La pause entre boucles", 0, 3600)
     _nombre(r["attente_demarrage_minimad"], "L'attente au démarrage", 0, 600)
     for p in r["plages"]:
         if not p.get("eteint"):
-            for cle in ("debut", "fin"):
-                if not HEURE.match(str(p.get(cle, ""))):
-                    raise ErreurReglages(f"Heure invalide : {p.get(cle)!r} (format 17:30).")
-            if p["debut"] == p["fin"]:
-                raise ErreurReglages("L'heure de début et l'heure de fin sont identiques.")
+            if not HEURE.match(str(p.get("debut", ""))):
+                raise ErreurReglages(f"Heure invalide : {p.get('debut')!r} (format 17:30).")
+            p["boucles"] = int(_nombre(p.get("boucles", 1), f"Le nombre de boucles de « {p.get('nom')} »", 1, 10000))
+            p["pause"] = _nombre(p.get("pause", 0), f"La pause de « {p.get('nom')} »", 0, 3600)
             if p.get("sequence") not in index_vus:
                 raise ErreurReglages(f"La plage « {p.get('nom')} » utilise une séquence qui n'existe pas.")
+            modes = [m.get("index") for m in r.get("modes_lecture", [])]
+            if p.get("mode_lecture") is not None and p["mode_lecture"] not in modes:
+                raise ErreurReglages(f"La plage « {p.get('nom')} » utilise un mode de lecture qui n'existe pas.")
+            p.setdefault("mode_lecture", None)
+            p.pop("fin", None)
+            p.pop("fin_mode", None)
         if p.get("date"):
             if not DATE.match(str(p["date"])):
                 raise ErreurReglages(f"Date invalide : {p['date']!r}.")
         elif not p.get("jours"):
             raise ErreurReglages(f"La plage « {p.get('nom')} » n'a ni jour ni date.")
-        if p.get("fin_mode", "terminer") not in FINS:
-            raise ErreurReglages("Mode de fin inconnu.")
-        p.setdefault("fin_mode", "terminer")
         p.setdefault("active", True)
         p.setdefault("id", os.urandom(4).hex())
     return r

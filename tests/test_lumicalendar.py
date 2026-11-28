@@ -22,31 +22,35 @@ def reglages(*plages, **autres):
 
 
 def plage(**k):
-    p = {"nom": "P", "jours": list(range(7)), "debut": "17:30", "fin": "23:00", "sequence": 1}
+    p = {"nom": "P", "jours": list(range(7)), "debut": "17:30", "boucles": 10, "pause": 0, "sequence": 0}
     p.update(k)
     return p
 
 
 class TestPlanning(unittest.TestCase):
+    # séquence par défaut : index 0, 418,1 s ; 10 boucles = 69 min 41 s
     def test_plage_simple(self):
         r = reglages(plage(jours=[0]))  # lundi
-        lundi = datetime(2026, 11, 30, 18, 0)
-        self.assertIsNotNone(planning.fenetre_active(r, lundi))
-        self.assertIsNone(planning.fenetre_active(r, datetime(2026, 11, 30, 23, 0)))
+        self.assertIsNotNone(planning.fenetre_active(r, datetime(2026, 11, 30, 18, 0)))
+        self.assertIsNone(planning.fenetre_active(r, datetime(2026, 11, 30, 18, 40)))
         self.assertIsNone(planning.fenetre_active(r, datetime(2026, 12, 1, 18, 0)))  # mardi
 
+    def test_fin_prevue_avec_pause(self):
+        r = reglages(plage(boucles=3, pause=10))
+        f = planning.fenetres_du_jour(r, date(2026, 11, 30))[0]
+        self.assertAlmostEqual((f["fin"] - f["debut"]).total_seconds(), 3 * 418.1 + 2 * 10, places=3)
+
     def test_passe_minuit(self):
-        r = reglages(plage(jours=[4], debut="20:00", fin="01:30"))  # vendredi soir
-        self.assertIsNotNone(planning.fenetre_active(r, datetime(2026, 12, 5, 1, 0)))  # samedi 1h
-        self.assertIsNone(planning.fenetre_active(r, datetime(2026, 12, 5, 2, 0)))
+        r = reglages(plage(jours=[4], debut="23:30", boucles=10))  # vendredi soir, fin 00:39
+        self.assertIsNotNone(planning.fenetre_active(r, datetime(2026, 12, 5, 0, 30)))
+        self.assertIsNone(planning.fenetre_active(r, datetime(2026, 12, 5, 0, 45)))
 
     def test_date_remplace_semaine(self):
         r = reglages(plage(), plage(date="2026-12-24", jours=[], eteint=True),
-                     plage(date="2026-12-31", jours=[], debut="20:00", fin="02:00"))
+                     plage(date="2026-12-31", jours=[], debut="20:00"))
         self.assertIsNone(planning.fenetre_active(r, datetime(2026, 12, 24, 18, 0)))
         self.assertIsNone(planning.fenetre_active(r, datetime(2026, 12, 31, 18, 0)))
-        self.assertIsNotNone(planning.fenetre_active(r, datetime(2026, 12, 31, 21, 0)))
-        self.assertIsNotNone(planning.fenetre_active(r, datetime(2027, 1, 1, 1, 0)))
+        self.assertIsNotNone(planning.fenetre_active(r, datetime(2026, 12, 31, 20, 30)))
 
     def test_prochaine(self):
         r = reglages(plage(jours=[2]))
@@ -58,6 +62,8 @@ class TestPlanning(unittest.TestCase):
             reglages(plage(debut="25:00"))
         with self.assertRaises(commun.ErreurReglages):
             reglages(plage(sequence=9))
+        with self.assertRaises(commun.ErreurReglages):
+            reglages(plage(mode_lecture=7))
 
 
 class TestOSC(unittest.TestCase):
@@ -98,45 +104,66 @@ class TestMoteur(unittest.TestCase):
             self.m.tic()
             time.sleep(0.05)
 
-    def test_manuel_deux_boucles_puis_planning(self):
-        self.m.ordre({"action": "jouer", "sequence": 1, "boucles": 2})
-        self.tourner(2.6)
+    def test_play_continu_pause_stop(self):
+        self.m.ordre({"action": "play", "sequence": 1})
+        self.tourner(2.4)
+        self.m.ordre({"action": "pause"})
+        self.tourner(1.2)  # en pause : pas de relance
+        self.m.ordre({"action": "play"})
+        self.m.ordre({"action": "stop"})
         msgs = self.recus()
         adresses = [a for a, _ in msgs]
-        self.assertIn(("/master_audio_level", [0.6]), msgs)
-        self.assertEqual(adresses.count("/replay"), 2)          # deux boucles, pas une de plus
-        self.assertEqual(adresses.count("/master_audio_level"), 1)  # niveau envoyé une seule fois
+        self.assertEqual(adresses.count("/replay"), 3 + 1)  # 3 boucles + le replay du stop
+        self.assertEqual(adresses[-2:], ["/replay", "/pause"])  # stop = début (noir) puis pause
+        self.assertIn("/play", adresses)
+        self.assertEqual(adresses.count("/master_audio_level"), 1)
         self.assertIsNone(self.m.manuel)
 
     def test_volume_par_sequence(self):
-        self.m.ordre({"action": "jouer", "sequence": 1, "boucles": 1})
-        self.tourner(0.2)
-        self.m.ordre({"action": "jouer", "sequence": 2, "boucles": 1})
-        self.tourner(0.2)
+        self.m.ordre({"action": "play", "sequence": 1})
+        self.m.ordre({"action": "play", "sequence": 2})
         msgs = self.recus()
         self.assertIn(("/master_audio_level", [0.6]), msgs)
         self.assertIn(("/master_audio_level", [0.3]), msgs)
         self.assertIn(("/media_index", [2]), msgs)
+        self.assertFalse(any(a == "/master_luminosity" for a, _ in msgs))
 
-    def test_arret_sequence_noire(self):
-        self.m.ordre({"action": "jouer", "sequence": 1})
-        self.tourner(0.2)
+    def test_play_apres_stop(self):
+        self.m.ordre({"action": "play", "sequence": 1})
+        self.m.ordre({"action": "stop"})
         self.recus()
-        self.m.ordre({"action": "arret"})
-        self.assertIn(("/media_index", [0]), self.recus())
-        self.assertIsNone(self.m.manuel)
+        self.m.ordre({"action": "play", "sequence": 1})
+        self.assertEqual([a for a, _ in self.recus()], ["/replay", "/play"])
 
-    def test_plage_en_cours_et_fin_propre(self):
+    def ecrire_plage(self, **k):
         maintenant = datetime.now()
-        if maintenant.hour == 23 and maintenant.minute >= 57:
-            self.skipTest("trop près de minuit")
         r = commun.lire_reglages()
-        fin = maintenant + timedelta(minutes=2)
-        r["plages"] = [plage(debut=maintenant.strftime("%H:%M"), fin=fin.strftime("%H:%M"), sequence=1)]
+        r["plages"] = [plage(debut=maintenant.strftime("%H:%M"), sequence=1, **k)]
         commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
+        if maintenant.second > 55:
+            self.skipTest("trop près d'un changement de minute")
+
+    def test_plage_compte_les_boucles_puis_stop(self):
+        # la plage a commencé en début de minute : on calcule combien de boucles d'1 s restent
+        self.ecrire_plage(boucles=200, pause=0)
         self.tourner(0.3)
+        pc = self.m.plage_en_cours
         self.assertEqual(self.m.boucle["origine"], "planning")
+        self.assertEqual(pc["boucles"], 200)
+        self.assertGreaterEqual(pc["jouees"], 1)
         self.assertIn(("/media_index", [1]), self.recus())
+
+    def test_mode_boucle_seul(self):
+        r = commun.lire_reglages()
+        r["modes_lecture"] = [{"index": 3, "nom": "Boucle", "boucle_seul": True}]
+        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
+        self.m.recharger_si_modifie()
+        self.ecrire_plage(boucles=500, mode_lecture=3)
+        self.tourner(2.5)
+        adresses = [a for a, _ in self.recus()]
+        self.assertIn("/playback_mode/3", adresses)
+        self.assertEqual(adresses.count("/replay"), 1)  # le MiniMad boucle seul ensuite
+        self.assertGreaterEqual(self.m.plage_en_cours["jouees"] - 1, 2 - 1)
 
 
 if __name__ == "__main__":

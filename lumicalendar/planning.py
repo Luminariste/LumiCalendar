@@ -19,19 +19,24 @@ def plages_du_jour(reglages, date):
     return [p for p in retenues if not p.get("eteint")]
 
 
+def fin_prevue(reglages, plage, debut):
+    """Fin de la dernière boucle : début + boucles × durée + (boucles − 1) × pause."""
+    seq = sequence(reglages, plage.get("sequence"))
+    duree = float(seq["duree"]) if seq else 0.0
+    n = int(plage.get("boucles", 1))
+    return debut + timedelta(seconds=n * duree + (n - 1) * float(plage.get("pause", 0)))
+
+
 def fenetres_du_jour(reglages, date):
     fenetres = []
     for p in plages_du_jour(reglages, date):
         debut = _heure(date, p["debut"])
-        fin = _heure(date, p["fin"])
-        if fin <= debut:  # la plage passe minuit
-            fin += timedelta(days=1)
-        fenetres.append({"debut": debut, "fin": fin, "plage": p})
+        fenetres.append({"debut": debut, "fin": fin_prevue(reglages, p, debut), "plage": p})
     return sorted(fenetres, key=lambda f: f["debut"])
 
 
 def fenetre_active(reglages, maintenant):
-    for jour in (maintenant.date() - timedelta(days=1), maintenant.date()):
+    for jour in (maintenant.date() - timedelta(days=2), maintenant.date() - timedelta(days=1), maintenant.date()):
         for f in fenetres_du_jour(reglages, jour):
             if f["debut"] <= maintenant < f["fin"]:
                 return f

@@ -8,6 +8,7 @@
 <style>
 :root{color-scheme:dark;--fond:#111418;--carte:#1b2027;--bord:#2b323c;--texte:#e9edf2;--doux:#9aa5b1;--accent:#f2b84b;--vert:#3ecf8e;--rouge:#ff6b6b;--bleu:#5aa9ff;--rayon:14px}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--fond);border-bottom:1px solid var(--bord);padding:10px 16px 0}
 header h1{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
@@ -59,6 +60,11 @@ input[type=range]{padding:0;height:40px;accent-color:var(--accent);background:no
 .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#2b323c;color:var(--texte);padding:10px 16px;border-radius:12px;z-index:30;display:none;max-width:90vw}
 .toast.visible{display:block}.toast.erreur{background:#6b2f34}
 .niveau{font-size:28px;font-weight:700;text-align:center}
+.transport{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
+.transport button{min-height:64px;font-size:18px}
+.fin-prevue{background:#0d1014;border:1px solid var(--bord);border-radius:10px;padding:10px;margin-top:10px;font-size:15px}
+.fin-prevue b{color:var(--accent)}
+.compteur{display:flex;gap:6px;align-items:center}.compteur input{text-align:center}.compteur button{flex:0 0 52px}
 .bandeau-demo{background:var(--bleu);color:#041427;text-align:center;font-size:13px;padding:6px 16px;font-weight:600}
 code{background:#0d1014;padding:1px 5px;border-radius:5px}
 @media (min-width:700px){.modale{align-items:center}.modale .carte{border-radius:18px}}
@@ -71,7 +77,7 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
   <nav>
     <button data-onglet="etat" class="actif">État</button>
     <button data-onglet="planning">Planning</button>
-    <button data-onglet="son">Séquences et son</button>
+    <button data-onglet="sequences">Séquences</button>
     <button data-onglet="reglages">Réglages</button>
   </nav>
 </header>
@@ -85,11 +91,28 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
       <div class="barre"><div id="progression"></div></div>
       <div class="doux" id="texteBoucle"></div>
     </div>
-    <div class="boutons">
-      <button class="b principal" id="btJouer">Jouer maintenant</button>
-      <button class="b danger" id="btArret">Arrêt</button>
-      <button class="b" id="btReprendre" hidden>Reprendre le planning</button>
+    <div id="blocRestantes" class="fin-prevue" hidden></div>
+    <div class="boutons" id="blocReprendre" hidden><button class="b" id="btReprendre">Reprendre le planning</button></div>
+  </div>
+  <div class="carte">
+    <h2>Commande</h2>
+    <label for="cSequence">Séquence</label>
+    <select id="cSequence"></select>
+    <div class="transport">
+      <button class="b principal" id="btPlay">▶ Play</button>
+      <button class="b" id="btPause">❚❚ Pause</button>
+      <button class="b danger" id="btStop">■ Stop</button>
     </div>
+    <div class="doux" style="margin-top:8px">Play lance la séquence en boucle jusqu'au Stop, avant le planning. Stop revient au début de la séquence (noir) et met en pause : le Play suivant repart proprement.</div>
+    <label for="cVolume">Volume</label>
+    <div class="niveau" id="cVolumeTexte">pas encore envoyé</div>
+    <input type="range" id="cVolume" min="0" max="100" step="1">
+    <div class="boutons" style="margin-top:0">
+      <button class="b petit" data-pas="-5">−5</button><button class="b petit" data-pas="-1">−1</button>
+      <button class="b petit" data-pas="1">+1</button><button class="b petit" data-pas="5">+5</button>
+      <button class="b" id="btEnrVol">Garder ce volume pour la séquence</button>
+    </div>
+    <div class="doux" style="margin-top:8px">Le volume part quand tu lâches le curseur. Chaque envoi écrit sur la carte SD du MiniMad : règle par petites touches.</div>
   </div>
   <div class="carte"><h2>Prochain départ</h2><div id="prochain" class="doux">–</div></div>
   <div class="carte"><h2>Appareils</h2><div id="appareils" class="doux">–</div></div>
@@ -107,7 +130,7 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
 
 <!-- PLANNING -->
 <section id="planning">
-  <div class="doux" style="margin-bottom:10px">Une plage dit quand jouer. À l'heure de fin, la boucle en cours va au bout, puis le MiniMad passe au noir. Une plage datée (inauguration, jour férié) remplace les plages de la semaine ce jour-là.</div>
+  <div class="doux" style="margin-bottom:10px">Une plage dit quand commencer et combien de boucles jouer. La fin est calculée. Après la dernière boucle, le MiniMad est mis en Stop (noir). Une plage datée (inauguration, jour férié) remplace les plages de la semaine ce jour-là.</div>
   <div id="listePlages"></div>
   <div class="boutons">
     <button class="b" id="btAjoutPlage">+ Plage de la semaine</button>
@@ -115,49 +138,13 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
   </div>
 </section>
 
-<!-- SÉQUENCES ET SON -->
-<section id="son">
-  <div class="carte">
-    <h2>Prendre des repères de niveau</h2>
-    <div class="doux">Lance une séquence en continu, écoute sur place, ajuste, puis enregistre le niveau pour cette séquence. Il sera envoyé une fois au début de chaque lancement.</div>
-    <label for="repSequence">Séquence</label>
-    <select id="repSequence"></select>
-    <div class="boutons">
-      <button class="b principal" id="btRepJouer">Lancer en continu</button>
-      <button class="b danger" id="btRepArret">Arrêt</button>
-    </div>
-    <label>Volume</label>
-    <div class="niveau" id="repVolumeTexte">pas encore envoyé</div>
-    <input type="range" id="repVolume" min="0" max="100" step="1">
-    <div class="boutons" style="margin-top:0">
-      <button class="b petit" data-pas-vol="-5">−5</button><button class="b petit" data-pas-vol="-1">−1</button>
-      <button class="b petit" data-pas-vol="1">+1</button><button class="b petit" data-pas-vol="5">+5</button>
-      <button class="b" id="btRepEnrVol">Enregistrer pour cette séquence</button>
-    </div>
-    <label>Luminosité générale</label>
-    <div class="niveau" id="repLumTexte">pas encore envoyée</div>
-    <input type="range" id="repLum" min="0" max="100" step="1">
-    <div class="boutons" style="margin-top:0">
-      <button class="b petit" data-pas-lum="-5">−5</button><button class="b petit" data-pas-lum="5">+5</button>
-      <button class="b" id="btRepEnrLum">Enregistrer pour cette séquence</button>
-    </div>
-    <div class="avert">Chaque niveau envoyé est écrit sur la carte SD du MiniMad. Le niveau part quand tu lâches le curseur : règle par petites touches plutôt qu'en glissant sans arrêt.</div>
-  </div>
+<!-- SÉQUENCES -->
+<section id="sequences">
   <div class="carte">
     <h2>Séquences du MiniMad</h2>
-    <div class="doux">L'index est le numéro de la séquence dans l'export MadMapper (la première vaut 0). La durée sert à savoir quand relancer : mesure-la une fois, à la seconde près.</div>
+    <div class="doux">L'index est la place de la séquence dans l'export MadMapper (la première vaut 0). La durée sert à compter les boucles et calculer la fin : mesure-la une fois, à la seconde près. Le volume est envoyé au lancement de la séquence ; laisse vide pour ne pas y toucher.</div>
     <div id="listeSequences"></div>
     <div class="boutons"><button class="b" id="btAjoutSeq">+ Séquence</button></div>
-  </div>
-  <div class="carte">
-    <h2>Commandes manuelles</h2>
-    <div class="boutons">
-      <button class="b petit" data-osc="/previous_media">Précédente</button>
-      <button class="b petit" data-osc="/pause">Pause</button>
-      <button class="b petit" data-osc="/play">Lecture</button>
-      <button class="b petit" data-osc="/replay">Replay</button>
-      <button class="b petit" data-osc="/next_media">Suivante</button>
-    </div>
   </div>
 </section>
 
@@ -172,26 +159,19 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
     <button class="b petit" id="btAjoutPixlite">+ PixLite</button>
   </div>
   <div class="carte">
-    <h2>Arrêt manuel</h2>
-    <div class="doux">Le MiniMad n'a pas de commande OSC « stop » documentée. Choisis comment le bouton Arrêt passe au noir. La fin de plage, elle, n'envoie rien : la boucle finit et le MiniMad passe au noir seul.</div>
-    <div class="choix" id="choixArret">
-      <label><input type="radio" name="arret" value="sequence_noire"><span>Charger la séquence noire<small>Recommandé. Il faut une séquence noire dans l'export (index ci-dessous). Protège aussi au démarrage hors plage.</small></span></label>
-      <label><input type="radio" name="arret" value="niveaux_a_zero"><span>Luminosité et volume à zéro<small>Sans séquence noire. Deux écritures sur la carte SD du MiniMad à chaque arrêt ; les niveaux sont renvoyés au lancement suivant.</small></span></label>
-      <label><input type="radio" name="arret" value="pause"><span>Pause<small>À tester : l'image peut rester figée allumée.</small></span></label>
-    </div>
-    <label for="rgNoire">Index de la séquence noire</label><input id="rgNoire" type="number" min="0" inputmode="numeric">
+    <h2>Modes de lecture du MiniMad</h2>
+    <div class="doux">Ceux que tu peux choisir dans chaque plage. Le numéro est la place du mode dans la liste « Playback mode » de la fenêtre d'export MadMapper, en comptant à partir de 0. Coche « boucle seul » si le MiniMad enchaîne les boucles lui-même : LumiCalendar ne fait alors que compter et mettre en Stop à la fin.</div>
+    <div id="listeModes"></div>
+    <button class="b petit" id="btAjoutMode">+ Mode</button>
   </div>
   <div class="carte">
     <h2>Lecture</h2>
-    <div class="grille2">
-      <div><label for="rgPause">Pause entre boucles (s)</label><input id="rgPause" type="number" step="0.1" min="0" inputmode="decimal"></div>
-      <div><label for="rgAttente">Attente au démarrage (s)</label><input id="rgAttente" type="number" min="0" inputmode="numeric"></div>
-    </div>
-    <label><input type="checkbox" id="rgNiveaux"> Envoyer le volume et la luminosité de chaque séquence à son lancement</label>
+    <label for="rgAttente">Attente au démarrage du MiniMad (s)</label><input id="rgAttente" type="number" min="0" inputmode="numeric">
+    <label><input type="checkbox" id="rgVolume"> Envoyer le volume de chaque séquence à son lancement</label>
     <label><input type="checkbox" id="rgCharger"> Recharger la séquence à chaque boucle (si /replay seul ne suffit pas)</label>
     <details><summary class="doux" style="margin-top:12px">Avancé : messages OSC envoyés</summary>
-      <label for="rgCommandes">Modifiable après les tests sur le MiniMad. {index}, {valeur} sont remplacés.</label>
-      <textarea id="rgCommandes" rows="10" spellcheck="false" style="font-family:monospace;font-size:13px"></textarea>
+      <label for="rgCommandes">Modifiable après les tests sur le MiniMad. {index} et {valeur} sont remplacés.</label>
+      <textarea id="rgCommandes" rows="12" spellcheck="false" style="font-family:monospace;font-size:13px"></textarea>
       <div class="grille2"><div><label for="rgPort">Port OSC</label><input id="rgPort" type="number" inputmode="numeric"></div>
       <div><label for="rgSsh">Utilisateur SSH MiniMad</label><input id="rgSsh"></div></div>
     </details>
@@ -220,35 +200,24 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
   <button class="b principal" id="btEnregistrer">Enregistrer</button>
 </div>
 
-<div class="modale" id="modaleJouer"><div class="carte">
-  <h2>Jouer maintenant</h2>
-  <div class="doux">Passe avant le planning, puis le planning reprend seul.</div>
-  <label for="jSequence">Séquence</label><select id="jSequence"></select>
-  <div class="choix">
-    <label><input type="radio" name="jType" value="boucles" checked><span>Nombre de boucles <input id="jBoucles" type="number" min="1" value="1" inputmode="numeric" style="margin-top:6px"></span></label>
-    <label><input type="radio" name="jType" value="jusqua"><span>Jusqu'à <input id="jJusqua" type="time" value="23:00" style="margin-top:6px"><small>La boucle en cours à cette heure va au bout.</small></span></label>
-    <label><input type="radio" name="jType" value="continu"><span>En continu<small>Jusqu'au bouton Arrêt (réglages, inauguration).</small></span></label>
-  </div>
-  <div class="boutons"><button class="b" data-fermer>Annuler</button><button class="b principal" id="jValider">Lancer</button></div>
-</div></div>
-
 <div class="modale" id="modalePlage"><div class="carte">
   <h2 id="pTitre">Plage</h2>
   <label for="pNom">Nom</label><input id="pNom" placeholder="Soirée">
   <div id="pBlocJours"><label>Jours</label><div class="jours" id="pJours"></div></div>
   <div id="pBlocDate"><label for="pDate">Date</label><input id="pDate" type="date">
     <label><input type="checkbox" id="pEteint"> Éteint toute la journée (jour férié, travaux)</label></div>
-  <div id="pBlocHeures">
+  <div id="pBlocLecture">
+    <label for="pSequence">Séquence</label><select id="pSequence"></select>
     <div class="grille2">
       <div><label for="pDebut">Début</label><input id="pDebut" type="time"></div>
-      <div><label for="pFin">Fin</label><input id="pFin" type="time"></div>
+      <div><label for="pPause">Pause entre boucles (s)</label><input id="pPause" type="number" min="0" step="0.1" inputmode="decimal"></div>
     </div>
-    <div class="doux" id="pMinuit" hidden>La plage passe minuit : elle finit le lendemain.</div>
-    <label for="pSequence">Séquence</label><select id="pSequence"></select>
-    <div class="choix">
-      <label><input type="radio" name="pFinMode" value="terminer"><span>Terminer la boucle en cours<small>La dernière boucle peut dépasser l'heure de fin.</small></span></label>
-      <label><input type="radio" name="pFinMode" value="heure"><span>Finir avant l'heure de fin<small>Ne lance pas une boucle qui dépasserait l'heure de fin.</small></span></label>
-    </div>
+    <label for="pBoucles">Nombre de boucles</label>
+    <div class="compteur"><button class="b petit" id="pMoins">−</button><input id="pBoucles" type="number" min="1" inputmode="numeric"><button class="b petit" id="pPlus">+</button></div>
+    <div class="fin-prevue" id="pFinPrevue"></div>
+    <label for="pFinVoulue">Ou calculer les boucles depuis une heure de fin</label>
+    <input id="pFinVoulue" type="time">
+    <label for="pMode">Mode de lecture du MiniMad</label><select id="pMode"></select>
   </div>
   <label><input type="checkbox" id="pActive"> Plage active</label>
   <div class="boutons">
@@ -263,7 +232,6 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
 </div></div>
 
 <div class="toast" id="toast"></div>
-
 <script>
 "use strict";
 const JOURS = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
@@ -275,10 +243,12 @@ const api = window.LUMI_API || {
 };
 if (window.LUMI_API) $("#bandeauDemo").hidden = false;
 
-let R = null, R0 = null, E = null, plageEditee = null;
+let R = null, R0 = null, E = null, plageEditee = null, glisse = false;
 const h = t => String(t??"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct = v => v==null ? "–" : Math.round(v*100)+" %";
 const hm = iso => iso ? iso.slice(11,16) : "–";
+const hmTs = ts => new Date(ts*1000).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+const duree = s => { s=Math.max(0,Math.round(s)); const hh=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=s%60; return hh?`${hh} h ${String(mm).padStart(2,"0")}`:`${mm} min ${String(ss).padStart(2,"0")} s`; };
 function dateLocale(iso){const [d,t]=iso.split("T");const [a,m,j]=d.split("-").map(Number);const [hh,mm]=t.split(":").map(Number);return new Date(a,m-1,j,hh,mm);}
 function jourTexte(iso){
   if(!iso)return "–";
@@ -288,19 +258,18 @@ function jourTexte(iso){
   return nom+" à "+hm(iso);
 }
 function toast(texte, erreur){const t=$("#toast");t.textContent=texte;t.className="toast visible"+(erreur?" erreur":"");clearTimeout(t._t);t._t=setTimeout(()=>t.className="toast",3500);}
-async function ordre(o, message){try{await api.envoyer("POST","/api/commande",o);if(message)toast(message);setTimeout(rafraichirEtat,300);}catch(e){toast(e.message,true);}}
 function demander(texte){return new Promise(ok=>{$("#cTexte").textContent=texte;const m=$("#modaleConfirmer");m.classList.add("visible");
   const fin=v=>{m.classList.remove("visible");ok(v);};$("#cOui").onclick=()=>fin(true);$("#cNon").onclick=()=>fin(false);});}
-const seqNom = i => (R?.sequences.find(s=>s.index===i)||{}).nom || ("Séquence "+i);
+async function ordre(o, message){try{await api.envoyer("POST","/api/commande",o);if(message)toast(message);setTimeout(rafraichirEtat,300);}catch(e){toast(e.message,true);}}
+const seqDe = i => R?.sequences.find(s=>s.index===i);
+const seqNom = i => (seqDe(i)||{}).nom || ("Séquence "+i);
+const modeNom = i => i==null ? "mode inchangé" : ((R?.modes_lecture||[]).find(m=>m.index===i)||{nom:"mode "+i}).nom;
 
 // ---------- onglets ----------
 $$("nav button").forEach(b=>b.onclick=()=>{$$("nav button").forEach(x=>x.classList.toggle("actif",x===b));$$("main section").forEach(s=>s.classList.toggle("actif",s.id===b.dataset.onglet));window.scrollTo(0,0);});
 
 // ---------- état ----------
-async function rafraichirEtat(){
-  try{ E = await api.get("/api/etat"); }catch(e){ E=null; }
-  afficherEtat();
-}
+async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); }catch(e){ E=null; } afficherEtat(); }
 function afficherEtat(){
   const tel=new Date();
   $("#heureTel").textContent=tel.toLocaleTimeString("fr-FR");
@@ -309,90 +278,123 @@ function afficherEtat(){
   $("#horloge").textContent=E.maintenant.slice(11,16);
   $("#heurePi").textContent=E.maintenant.slice(11,19)+" "+E.maintenant.slice(8,10)+"/"+E.maintenant.slice(5,7);
   $("#avertHeure").hidden = Math.abs(E.horodatage - tel.getTime()/1000) < 90;
-  const modes={attente_minimad:["Démarrage","jaune"],manuel:["Lecture manuelle","bleu"],suspendu:["Arrêté","rouge"],planning:["En lecture (planning)","vert"],repos:["Au repos","pastille"]};
+  const modes={attente_minimad:["Démarrage","jaune"],pause:["En pause","jaune"],manuel:["Lecture manuelle","bleu"],suspendu:["Stop","rouge"],planning:["En lecture (planning)","vert"],repos:["Au repos",""]};
   let [texte,couleur]=modes[E.mode]||[E.mode,""];
   if(E.mode==="planning"&&!(E.boucle&&E.boucle.en_cours))[texte,couleur]=["Plage en cours","vert"];
+  if(E.mode==="repos"&&E.stoppe)texte="Au repos (Stop)";
   $("#texteMode").textContent=texte;$("#pastilleMode").className="pastille "+couleur;
   let detail="";
   if(E.mode==="attente_minimad")detail=`Le MiniMad démarre, lecture dans ${E.pret_dans} s.`;
-  else if(E.mode==="manuel"){const m=E.manuel;detail=m.boucles!=null?(m.boucles>0?`Encore ${m.boucles} boucle(s) après celle-ci.`:"Dernière boucle, puis retour au planning."):m.jusqua?`Jusqu'à ${new Date(m.jusqua*1000).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}.`:"En continu, jusqu'au bouton Arrêt.";}
-  else if(E.mode==="suspendu")detail=`Planning suspendu jusqu'à ${new Date(E.suspendu_jusqua*1000).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}.`;
-  else if(E.fenetre)detail=`Plage « ${h(E.fenetre.nom||"")} » jusqu'à ${hm(E.fenetre.fin)}.`;
-  else if(E.boucle&&E.boucle.en_cours)detail="Dernière boucle : elle va au bout, puis noir.";
+  else if(E.mode==="pause")detail="Play pour reprendre là où la lecture s'est arrêtée.";
+  else if(E.mode==="manuel")detail="En boucle jusqu'au Stop.";
+  else if(E.mode==="suspendu")detail=`Plage suspendue jusqu'à ${hmTs(E.suspendu_jusqua)}. Play ou « Reprendre le planning » pour relancer.`;
+  else if(E.fenetre)detail=`Plage « ${h(E.fenetre.nom||"")} » · ${h(seqNom(E.fenetre.sequence))}`;
   $("#detailMode").innerHTML=detail;
-  $("#btReprendre").hidden=E.mode!=="suspendu";
+  $("#blocReprendre").hidden=E.mode!=="suspendu";
   const b=E.boucle;
-  if(b&&b.en_cours){const d=b.fin-b.debut, ecoule=Math.min(d,E.horodatage-b.debut+(Date.now()/1000-E.horodatage));
+  if(b&&(b.en_cours||E.mode==="pause")){
+    const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E.horodatage));
     $("#blocBoucle").hidden=false;$("#progression").style.width=(100*ecoule/d)+"%";
-    const reste=Math.max(0,Math.round(d-ecoule));$("#texteBoucle").textContent=`« ${b.nom} » · fin de boucle dans ${Math.floor(reste/60)} min ${String(reste%60).padStart(2,"0")} s`;}
-  else $("#blocBoucle").hidden=true;
-  $("#prochain").innerHTML=E.prochaine?`<b style="color:var(--texte)">${jourTexte(E.prochaine.debut)}</b> → ${hm(E.prochaine.fin)} · ${h(E.prochaine.nom||"")} · ${h(seqNom(E.prochaine.sequence))}`:"Aucune plage dans les 14 prochains jours.";
+    $("#texteBoucle").textContent=`« ${b.nom} » · fin de boucle dans ${duree(d-ecoule)}`;
+  } else $("#blocBoucle").hidden=true;
+  const pc=E.plage_en_cours;
+  if(E.mode==="planning"&&pc&&!pc.terminee&&E.fenetre){
+    const reste=E.boucles_restantes;
+    $("#blocRestantes").hidden=false;
+    $("#blocRestantes").innerHTML=`Boucle <b>${pc.jouees}</b> sur ${pc.boucles} · ${reste===0?"<b>dernière boucle</b>":`encore <b>${reste}</b> après celle-ci`} · fin prévue <b>${hm(E.fenetre.fin)}</b>`;
+  } else $("#blocRestantes").hidden=true;
+  $("#prochain").innerHTML=E.prochaine?`<b style="color:var(--texte)">${jourTexte(E.prochaine.debut)}</b> → ${hm(E.prochaine.fin)} · ${E.prochaine.boucles} boucles · ${h(E.prochaine.nom||"")}`:"Aucune plage dans les 14 prochains jours.";
   $("#appareils").innerHTML=(E.appareils||[]).map(a=>`<div class="ligne"><span><span class="pastille ${a.joignable?"vert":"rouge"}" style="display:inline-block;margin-right:8px"></span>${h(a.nom)}</span><span class="doux">${h(a.ip)}</span></div>`).join("")||"Vérification en cours…";
   const s=E.systeme||{};
   $("#temperature").textContent=s.temperature!=null?s.temperature+" °C":"–";
   $("#alim").textContent=s.alimentation==null?"–":s.alimentation==="0x0"?"OK":"Problème ("+s.alimentation+")";
   $("#journal").innerHTML=(E.evenements||[]).slice().reverse().map(ev=>`<div class="${ev.alerte?"alerte":""}"><span class="doux">${ev.t.slice(8,10)}/${ev.t.slice(5,7)} ${ev.t.slice(11,19)}</span> ${h(ev.texte)}</div>`).join("");
   $("#version").textContent=`LumiCalendar ${E.version}${E.simulation?" · simulation":""}`;
-  if(E.niveaux){if(!glisseVol&&E.niveaux.volume!=null){$("#repVolume").value=Math.round(E.niveaux.volume*100);$("#repVolumeTexte").textContent=pct(E.niveaux.volume);}
-    if(!glisseLum&&E.niveaux.luminosite!=null){$("#repLum").value=Math.round(E.niveaux.luminosite*100);$("#repLumTexte").textContent=pct(E.niveaux.luminosite);}}
+  if(!glisse&&E.niveaux&&E.niveaux.volume!=null){$("#cVolume").value=Math.round(E.niveaux.volume*100);$("#cVolumeTexte").textContent=pct(E.niveaux.volume);}
 }
-$("#btArret").onclick=async()=>{if(await demander("Arrêter maintenant ? Le MiniMad passe au noir. Si une plage est en cours, elle ne reprend pas avant la suivante."))ordre({action:"arret"},"Arrêt envoyé");};
 $("#btReprendre").onclick=()=>ordre({action:"reprendre"},"Planning repris");
+$("#btPlay").onclick=()=>ordre({action:"play",sequence:+$("#cSequence").value},"Play");
+$("#btPause").onclick=()=>ordre({action:"pause"},"Pause");
+$("#btStop").onclick=()=>ordre({action:"stop"},"Stop");
+$("#cVolume").addEventListener("input",()=>{glisse=true;$("#cVolumeTexte").textContent=$("#cVolume").value+" %";});
+$("#cVolume").addEventListener("change",()=>{glisse=false;ordre({action:"volume",valeur:$("#cVolume").value/100});});
+$$("[data-pas]").forEach(b=>b.onclick=()=>{const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100});});
+$("#btEnrVol").onclick=async()=>{const s=seqDe(+$("#cSequence").value);if(!s)return;s.volume=$("#cVolume").value/100;afficherSequences();modifie();
+  await enregistrer(`Volume ${$("#cVolume").value} % gardé pour « ${s.nom} ».`);};
 $("#btHeure").onclick=async()=>{if(await demander("Régler l'heure du Raspberry sur celle de ce téléphone ?"))ordre({action:"regler_heure",timestamp:Date.now()/1000},"Heure envoyée");};
-$("#btJouer").onclick=()=>{remplirSelect($("#jSequence"));$("#modaleJouer").classList.add("visible");};
-$("#jValider").onclick=()=>{const t=document.querySelector("[name=jType]:checked").value;const o={action:"jouer",sequence:+$("#jSequence").value};
-  if(t==="boucles")o.boucles=Math.max(1,+$("#jBoucles").value||1);if(t==="jusqua")o.jusqua=$("#jJusqua").value;
-  $("#modaleJouer").classList.remove("visible");ordre(o,"Lecture lancée");};
 $$("[data-fermer]").forEach(b=>b.onclick=()=>b.closest(".modale").classList.remove("visible"));
 
 // ---------- réglages : chargement, modification, enregistrement ----------
 async function chargerReglages(){R0=await api.get("/api/reglages");R=structuredClone(R0);afficherTout();}
 function modifie(){$("#barreEnr").classList.toggle("visible",JSON.stringify(R)!==JSON.stringify(R0));}
 function afficherTout(){afficherPlanning();afficherSequences();afficherReglages();modifie();$("#nomInstallation").textContent=R.nom_installation||"LumiCalendar";}
-$("#btAnnuler").onclick=()=>{R=structuredClone(R0);afficherTout();};
-$("#btEnregistrer").onclick=async()=>{
-  try{ if(!lireReglages())return; R0=await api.envoyer("PUT","/api/reglages",R);R=structuredClone(R0);afficherTout();toast("Enregistré. Le moteur en tient compte tout de suite.");rafraichirEtat();}
+async function enregistrer(message){
+  try{ if(!lireReglages())return; R0=await api.envoyer("PUT","/api/reglages",R);R=structuredClone(R0);afficherTout();toast(message||"Enregistré. Le moteur en tient compte tout de suite.");rafraichirEtat();}
   catch(e){toast(e.message,true);}
-};
+}
+$("#btAnnuler").onclick=()=>{R=structuredClone(R0);afficherTout();};
+$("#btEnregistrer").onclick=()=>enregistrer();
 function remplirSelect(sel,valeur){sel.innerHTML=R.sequences.map(s=>`<option value="${s.index}">${s.index} · ${h(s.nom)}</option>`).join("");if(valeur!=null)sel.value=valeur;}
 
 // planning
+function finPrevue(debut,boucles,pause,seq){
+  if(!debut||!seq)return null;const [hh,mm]=debut.split(":").map(Number);
+  const sec=hh*3600+mm*60+boucles*seq.duree+(boucles-1)*pause;return sec;
+}
+function texteHeure(sec){if(sec==null)return "–";const j=Math.floor(sec/86400),r=sec%86400;return `${String(Math.floor(r/3600)).padStart(2,"0")}:${String(Math.floor(r%3600/60)).padStart(2,"0")}${j?" (lendemain)":""}`;}
 function afficherPlanning(){
   const tri=[...R.plages].sort((a,b)=>(a.date?1:0)-(b.date?1:0)||String(a.date).localeCompare(String(b.date))||String(a.debut).localeCompare(String(b.debut)));
   $("#listePlages").innerHTML=tri.map(p=>{
     const quand=p.date?new Date(p.date+"T12:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}):
       (p.jours.length===7?"Tous les jours":p.jours.length?p.jours.map(j=>JOURS[j].slice(0,3)).join(", "):"Aucun jour");
-    const horaire=p.eteint?"Éteint toute la journée":`${p.debut} → ${p.fin}${p.fin<=p.debut?" (lendemain)":""} · ${h(seqNom(p.sequence))}`;
-    return `<div class="carte plage ${p.active===false?"inactive":""}" data-id="${h(p.id)}"><div class="titre">${h(p.nom||"Plage")}${p.active===false?" (désactivée)":""}</div><div>${h(quand)}</div><div class="doux">${horaire}${!p.eteint?" · "+(p.fin_mode==="heure"?"finit avant l'heure":"termine la boucle"):""}</div></div>`;
+    const seq=seqDe(p.sequence);
+    const horaire=p.eteint?"Éteint toute la journée":`${p.debut} → ${texteHeure(finPrevue(p.debut,p.boucles,p.pause||0,seq))} · ${p.boucles} boucle${p.boucles>1?"s":""}${p.pause?` · pause ${p.pause} s`:""}<br>${h(seqNom(p.sequence))} · ${h(modeNom(p.mode_lecture))}`;
+    return `<div class="carte plage ${p.active===false?"inactive":""}" data-id="${h(p.id)}"><div class="titre">${h(p.nom||"Plage")}${p.active===false?" (désactivée)":""}</div><div>${h(quand)}</div><div class="doux">${horaire}</div></div>`;
   }).join("")||`<div class="carte doux">Aucune plage : rien ne se lancera tout seul.</div>`;
   $$("#listePlages .plage").forEach(c=>c.onclick=()=>ouvrirPlage(R.plages.find(p=>p.id===c.dataset.id)));
 }
 $("#pJours").innerHTML=JOURS.map((j,i)=>`<label><input type="checkbox" value="${i}">${j[0]}</label>`).join("");
 function ouvrirPlage(p,nouvelle){
   plageEditee={p,nouvelle};
+  const datee=p.date!=null;
   $("#pTitre").textContent=nouvelle?"Nouvelle plage":"Modifier la plage";
-  $("#pNom").value=p.nom||"";$("#pBlocJours").hidden=!!p.date||p.date==="";$("#pBlocDate").hidden=!(p.date||p.date==="");
+  $("#pNom").value=p.nom||"";$("#pBlocJours").hidden=datee;$("#pBlocDate").hidden=!datee;
   $$("#pJours input").forEach(c=>c.checked=(p.jours||[]).includes(+c.value));
   $("#pDate").value=p.date||"";$("#pEteint").checked=!!p.eteint;
-  $("#pDebut").value=p.debut||"17:30";$("#pFin").value=p.fin||"23:00";
+  $("#pDebut").value=p.debut||"17:30";$("#pBoucles").value=p.boucles||1;$("#pPause").value=p.pause||0;$("#pFinVoulue").value="";
   remplirSelect($("#pSequence"),p.sequence??R.sequences[0]?.index);
-  $$("[name=pFinMode]").forEach(r=>r.checked=r.value===(p.fin_mode||"terminer"));
+  $("#pMode").innerHTML=`<option value="">Ne pas changer</option>`+(R.modes_lecture||[]).map(m=>`<option value="${m.index}">${m.index} · ${h(m.nom)}</option>`).join("");
+  $("#pMode").value=p.mode_lecture==null?"":String(p.mode_lecture);
   $("#pActive").checked=p.active!==false;$("#pSupprimer").hidden=!!nouvelle;
   majPlageForm();$("#modalePlage").classList.add("visible");
 }
-function majPlageForm(){$("#pBlocHeures").hidden=$("#pEteint").checked&&!$("#pBlocDate").hidden;$("#pMinuit").hidden=!($("#pFin").value&&$("#pFin").value<=$("#pDebut").value);}
-["#pEteint","#pDebut","#pFin"].forEach(s=>$(s).oninput=majPlageForm);
-$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:Math.random().toString(36).slice(2,10),nom:"Soirée",jours:[0,1,2,3,4],date:null,debut:"17:30",fin:"23:00",fin_mode:"terminer",active:true},true);
-$("#btAjoutDate").onclick=()=>ouvrirPlage({id:Math.random().toString(36).slice(2,10),nom:"Inauguration",jours:[],date:"",debut:"18:00",fin:"22:00",fin_mode:"terminer",active:true},true);
+function majPlageForm(){
+  $("#pBlocLecture").hidden=$("#pEteint").checked&&!$("#pBlocDate").hidden;
+  const seq=seqDe(+$("#pSequence").value), n=Math.max(1,+$("#pBoucles").value||1), pause=+$("#pPause").value||0;
+  const fin=finPrevue($("#pDebut").value,n,pause,seq);
+  $("#pFinPrevue").innerHTML=seq?`Fin prévue : <b>${texteHeure(fin)}</b> · ${n} × ${duree(seq.duree)}${pause?` + pauses de ${pause} s`:""}`:"Choisis une séquence.";
+}
+["#pEteint","#pDebut","#pBoucles","#pPause","#pSequence"].forEach(s=>$(s).addEventListener("input",majPlageForm));
+$("#pMoins").onclick=()=>{$("#pBoucles").value=Math.max(1,(+$("#pBoucles").value||1)-1);majPlageForm();};
+$("#pPlus").onclick=()=>{$("#pBoucles").value=(+$("#pBoucles").value||0)+1;majPlageForm();};
+$("#pFinVoulue").addEventListener("change",()=>{
+  const seq=seqDe(+$("#pSequence").value),v=$("#pFinVoulue").value,d=$("#pDebut").value;if(!seq||!v||!d)return;
+  const [h1,m1]=d.split(":").map(Number),[h2,m2]=v.split(":").map(Number);let dispo=(h2*60+m2-(h1*60+m1))*60;if(dispo<=0)dispo+=86400;
+  const pause=+$("#pPause").value||0;$("#pBoucles").value=Math.max(1,Math.floor((dispo+pause)/(seq.duree+pause)));majPlageForm();
+  toast(`${$("#pBoucles").value} boucles tiennent avant ${v}.`);
+});
+$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:Math.random().toString(36).slice(2,10),nom:"Soirée",jours:[0,1,2,3,4],date:null,debut:"17:30",boucles:10,pause:0,mode_lecture:null,active:true},true);
+$("#btAjoutDate").onclick=()=>ouvrirPlage({id:Math.random().toString(36).slice(2,10),nom:"Inauguration",jours:[],date:"",debut:"18:00",boucles:5,pause:0,mode_lecture:null,active:true},true);
 $("#pValider").onclick=()=>{
   const {p,nouvelle}=plageEditee, datee=!$("#pBlocDate").hidden;
   const q={...p,nom:$("#pNom").value.trim()||"Plage",active:$("#pActive").checked,
     jours:datee?[]:$$("#pJours input").filter(c=>c.checked).map(c=>+c.value),date:datee?$("#pDate").value:null,
-    eteint:datee&&$("#pEteint").checked,debut:$("#pDebut").value,fin:$("#pFin").value,sequence:+$("#pSequence").value,
-    fin_mode:document.querySelector("[name=pFinMode]:checked")?.value||"terminer"};
+    eteint:datee&&$("#pEteint").checked,debut:$("#pDebut").value,boucles:Math.max(1,Math.round(+$("#pBoucles").value||1)),
+    pause:Math.max(0,+$("#pPause").value||0),sequence:+$("#pSequence").value,mode_lecture:$("#pMode").value===""?null:+$("#pMode").value};
+  delete q.fin; delete q.fin_mode;
   if(datee&&!q.date)return toast("Choisis une date.",true);
   if(!datee&&!q.jours.length)return toast("Choisis au moins un jour.",true);
-  if(!q.eteint&&(!q.debut||!q.fin||q.debut===q.fin))return toast("Vérifie les heures de début et de fin.",true);
+  if(!q.eteint&&!q.debut)return toast("Indique l'heure de début.",true);
   if(nouvelle)R.plages.push(q);else R.plages[R.plages.indexOf(p)]=q;
   $("#modalePlage").classList.remove("visible");afficherPlanning();modifie();
 };
@@ -404,32 +406,15 @@ function afficherSequences(){
     <div class="grille2"><div><label>Index</label><input type="number" min="0" inputmode="numeric" data-s="${i}" data-c="index" value="${s.index}"></div>
     <div><label>Durée (s)</label><input type="number" step="0.01" min="1" inputmode="decimal" data-s="${i}" data-c="duree" value="${s.duree}"></div></div>
     <label>Nom</label><input data-s="${i}" data-c="nom" value="${h(s.nom)}">
-    <div class="grille2"><div><label>Volume (%)</label><input type="number" min="0" max="100" inputmode="numeric" placeholder="inchangé" data-s="${i}" data-c="volume" value="${s.volume==null?"":Math.round(s.volume*100)}"></div>
-    <div><label>Luminosité (%)</label><input type="number" min="0" max="100" inputmode="numeric" placeholder="inchangée" data-s="${i}" data-c="luminosite" value="${s.luminosite==null?"":Math.round(s.luminosite*100)}"></div></div>
+    <label>Volume (%)</label><input type="number" min="0" max="100" inputmode="numeric" placeholder="ne pas toucher" data-s="${i}" data-c="volume" value="${s.volume==null?"":Math.round(s.volume*100)}">
     <div class="boutons"><button class="b petit danger" data-suppr="${i}">Supprimer</button></div></div>`).join("");
   $$("#listeSequences input").forEach(inp=>inp.oninput=()=>{const s=R.sequences[+inp.dataset.s],c=inp.dataset.c,v=inp.value;
-    if(c==="nom")s.nom=v;else if(c==="volume"||c==="luminosite")s[c]=v===""?null:Math.max(0,Math.min(100,+v))/100;else s[c]=+v;modifie();});
+    if(c==="nom")s.nom=v;else if(c==="volume")s.volume=v===""?null:Math.max(0,Math.min(100,+v))/100;else s[c]=+v;modifie();});
   $$("[data-suppr]").forEach(b=>b.onclick=()=>{const s=R.sequences[+b.dataset.suppr];if(R.plages.some(p=>p.sequence===s.index))return toast("Une plage utilise cette séquence.",true);
     R.sequences.splice(+b.dataset.suppr,1);afficherSequences();modifie();});
-  const v=$("#repSequence").value;remplirSelect($("#repSequence"),v||R.sequences[0]?.index);
+  const v=$("#cSequence").value;remplirSelect($("#cSequence"),v!==""&&seqDe(+v)?v:R.sequences[0]?.index);
 }
-$("#btAjoutSeq").onclick=()=>{const idx=Math.max(0,...R.sequences.map(s=>s.index))+1;R.sequences.push({index:idx,nom:"Séquence "+idx,duree:60,volume:null,luminosite:null});afficherSequences();modifie();};
-let glisseVol=false,glisseLum=false;
-function niveau(curseur,texte,action,drapeau){
-  curseur.addEventListener("input",()=>{drapeau(true);$(texte).textContent=curseur.value+" %";});
-  curseur.addEventListener("change",()=>{drapeau(false);ordre({action,valeur:curseur.value/100});});
-}
-niveau($("#repVolume"),"#repVolumeTexte","volume",v=>glisseVol=v);
-niveau($("#repLum"),"#repLumTexte","luminosite",v=>glisseLum=v);
-$$("[data-pas-vol]").forEach(b=>b.onclick=()=>{const c=$("#repVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pasVol));$("#repVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100});});
-$$("[data-pas-lum]").forEach(b=>b.onclick=()=>{const c=$("#repLum");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pasLum));$("#repLumTexte").textContent=c.value+" %";ordre({action:"luminosite",valeur:c.value/100});});
-$("#btRepJouer").onclick=()=>ordre({action:"jouer",sequence:+$("#repSequence").value},"Lecture en continu");
-$("#btRepArret").onclick=()=>ordre({action:"arret"},"Arrêt envoyé");
-function enregistrerNiveau(cle,curseur){const s=R.sequences.find(x=>x.index===+$("#repSequence").value);if(!s)return;s[cle]=curseur.value/100;afficherSequences();modifie();
-  toast(`${cle==="volume"?"Volume":"Luminosité"} ${curseur.value} % noté pour « ${s.nom} ». Appuie sur Enregistrer.`);}
-$("#btRepEnrVol").onclick=()=>enregistrerNiveau("volume",$("#repVolume"));
-$("#btRepEnrLum").onclick=()=>enregistrerNiveau("luminosite",$("#repLum"));
-$$("[data-osc]").forEach(b=>b.onclick=()=>ordre({action:"osc",adresse:b.dataset.osc},b.textContent));
+$("#btAjoutSeq").onclick=()=>{const idx=R.sequences.length?Math.max(...R.sequences.map(s=>s.index))+1:0;R.sequences.push({index:idx,nom:"Séquence "+idx,duree:60,volume:null});afficherSequences();modifie();};
 
 // réglages
 function listeAppareils(cle,conteneur){
@@ -437,29 +422,29 @@ function listeAppareils(cle,conteneur){
   $$(conteneur+" input").forEach(inp=>inp.oninput=()=>{R[cle][+inp.dataset.a][inp.dataset.c]=inp.value.trim();modifie();});
   $$(conteneur+" [data-x]").forEach(b=>b.onclick=()=>{R[cle].splice(+b.dataset.x,1);listeAppareils(cle,conteneur);modifie();});
 }
+function listeModes(){
+  R.modes_lecture=R.modes_lecture||[];
+  $("#listeModes").innerHTML=R.modes_lecture.map((m,i)=>`<div style="margin-bottom:10px"><div class="grille2" style="grid-template-columns:70px 1fr auto"><input type="number" min="0" inputmode="numeric" data-m="${i}" data-c="index" value="${m.index}" aria-label="Numéro"><input data-m="${i}" data-c="nom" value="${h(m.nom)}" aria-label="Nom"><button class="b petit danger" data-mx="${i}">✕</button></div>
+    <label style="margin-top:4px"><input type="checkbox" data-m="${i}" data-c="boucle_seul" ${m.boucle_seul?"checked":""}> boucle seul</label></div>`).join("")||`<div class="doux">Aucun : les plages ne changent pas le mode du MiniMad.</div>`;
+  $$("#listeModes input").forEach(inp=>inp.oninput=()=>{const m=R.modes_lecture[+inp.dataset.m],c=inp.dataset.c;m[c]=c==="boucle_seul"?inp.checked:c==="index"?+inp.value:inp.value;modifie();});
+  $$("[data-mx]").forEach(b=>b.onclick=()=>{const m=R.modes_lecture[+b.dataset.mx];if(R.plages.some(p=>p.mode_lecture===m.index))return toast("Une plage utilise ce mode.",true);R.modes_lecture.splice(+b.dataset.mx,1);listeModes();modifie();});
+}
 function afficherReglages(){
-  $("#rgNom").value=R.nom_installation||"";listeAppareils("minimads","#listeMinimads");listeAppareils("pixlites","#listePixlites");
-  $$("[name=arret]").forEach(r=>r.checked=r.value===R.methode_arret);$("#rgNoire").value=R.sequence_noire??"";
-  $("#rgPause").value=R.pause_entre_boucles;$("#rgAttente").value=R.attente_demarrage_minimad;
-  $("#rgNiveaux").checked=R.envoyer_niveaux;$("#rgCharger").checked=R.charger_a_chaque_boucle;
+  $("#rgNom").value=R.nom_installation||"";listeAppareils("minimads","#listeMinimads");listeAppareils("pixlites","#listePixlites");listeModes();
+  $("#rgAttente").value=R.attente_demarrage_minimad;$("#rgVolume").checked=R.envoyer_volume;$("#rgCharger").checked=R.charger_a_chaque_boucle;
   $("#rgCommandes").value=JSON.stringify(R.commandes,null,1);$("#rgPort").value=R.port_osc;$("#rgSsh").value=R.ssh_minimad;
 }
-function lireReglages(){
-  try{R.commandes=JSON.parse($("#rgCommandes").value);}catch(e){toast("Messages OSC : JSON invalide.",true);return false;}
-  return true;
-}
+function lireReglages(){try{R.commandes=JSON.parse($("#rgCommandes").value);}catch(e){toast("Messages OSC : JSON invalide.",true);return false;}return true;}
 $("#rgNom").oninput=e=>{R.nom_installation=e.target.value;modifie();};
-$$("[name=arret]").forEach(r=>r.onchange=()=>{R.methode_arret=r.value;modifie();});
-$("#rgNoire").oninput=e=>{R.sequence_noire=e.target.value===""?null:+e.target.value;modifie();};
-$("#rgPause").oninput=e=>{R.pause_entre_boucles=+e.target.value;modifie();};
 $("#rgAttente").oninput=e=>{R.attente_demarrage_minimad=+e.target.value;modifie();};
-$("#rgNiveaux").onchange=e=>{R.envoyer_niveaux=e.target.checked;modifie();};
+$("#rgVolume").onchange=e=>{R.envoyer_volume=e.target.checked;modifie();};
 $("#rgCharger").onchange=e=>{R.charger_a_chaque_boucle=e.target.checked;modifie();};
 $("#rgPort").oninput=e=>{R.port_osc=+e.target.value;modifie();};
 $("#rgSsh").oninput=e=>{R.ssh_minimad=e.target.value;modifie();};
 $("#rgCommandes").oninput=()=>$("#barreEnr").classList.add("visible");
 $("#btAjoutMinimad").onclick=()=>{R.minimads.push({nom:"MiniMad "+(R.minimads.length+1),ip:"192.168.0.201"});listeAppareils("minimads","#listeMinimads");modifie();};
 $("#btAjoutPixlite").onclick=()=>{R.pixlites.push({nom:"PixLite "+(R.pixlites.length+1),ip:"192.168.0.52"});listeAppareils("pixlites","#listePixlites");modifie();};
+$("#btAjoutMode").onclick=()=>{R.modes_lecture.push({index:0,nom:"Nouveau mode",boucle_seul:false});listeModes();modifie();};
 $("#btRebootMinimad").onclick=async()=>{if(await demander("Redémarrer le MiniMad ? Lumière et son s'arrêtent environ une minute."))ordre({action:"redemarrer_minimad"},"Redémarrage demandé");};
 $("#btEteindre").onclick=async()=>{if(await demander("Éteindre le MiniMad puis le Raspberry ? Il faudra couper puis remettre le courant pour rallumer."))ordre({action:"eteindre"},"Extinction en cours");};
 $("#btMaj").onclick=async()=>{const f=$("#fichierMaj").files[0];if(!f)return toast("Choisis d'abord le fichier .zip.",true);

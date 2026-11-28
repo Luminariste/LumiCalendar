@@ -2,10 +2,11 @@
 
 Planning et pilotage d'un **MiniMad Light** (garageCube) depuis un Raspberry Pi, pour les œuvres lumière et son de Luminariste.
 
-- Démarre et arrête la séquence selon des plages horaires différentes chaque jour (exemple : lundi 17:30 → 23:00).
-- **Ne coupe jamais une boucle** : à l'heure de fin, il arrête simplement de relancer. La boucle en cours finit sur son fondu, puis le MiniMad passe au noir tout seul.
-- Lecture manuelle prioritaire pour les réglages ou une inauguration (N boucles, jusqu'à une heure, ou en continu).
-- **Un niveau de volume et de luminosité par séquence**, envoyé une seule fois au lancement, et un mode « repères » pour les régler à l'oreille sur place.
+- Plages par jour ou par date : heure de début, nombre de boucles, pause entre boucles, séquence et mode de lecture du MiniMad. L'heure de fin prévue est calculée et affichée (ou on donne une heure de fin et il calcule le nombre de boucles).
+- **Ne coupe jamais une boucle** : après la dernière boucle, il met le MiniMad en Stop (retour au début de la séquence, qui est noir, puis pause).
+- Commande manuelle simple : **Play, Pause, Stop** et volume. Play joue en boucle jusqu'au Stop, avant le planning.
+- **Un volume par séquence**, envoyé une seule fois au lancement. La luminosité n'est jamais touchée (toujours à fond).
+- L'écran d'état affiche la boucle en cours, le nombre de boucles restantes et la fin prévue.
 - Page web pour smartphone, sans internet, sur le wifi de l'installation.
 - Tient l'heure sans internet (module RTC), redémarre seul en cas de plantage ou de coupure de courant.
 
@@ -86,30 +87,31 @@ Sur site, l'interface est à **http://192.168.0.150** depuis le wifi de l'instal
 
 ## Côté MiniMad et MadMapper
 
-- Mode de lecture à l'export : **« jouer une fois puis blackout »** (libellé exact à vérifier dans ta fenêtre d'export). C'est LumiCalendar qui relance chaque boucle avec `/replay`.
-- Fondus d'entrée et de sortie **dans le contenu**, lumière et son ensemble. LumiCalendar n'envoie pas de rampes OSC : chaque changement de volume ou de luminosité écrit sur la carte SD du MiniMad.
-- Mesure la durée exacte de chaque séquence et saisis-la dans **Séquences et son**. C'est elle qui dit quand relancer.
+- Chaque séquence commence et finit par du noir, avec ses fondus intégrés (lumière et son). Pas besoin de séquence noire à part.
+- **Stop** = `/replay` puis `/pause` : le MiniMad revient sur le noir du début et attend. Le Play suivant (`/play`) repart proprement, au bon moment.
+- Mesure la durée exacte de chaque séquence et saisis-la dans **Séquences** : elle sert à compter les boucles et à calculer la fin.
+- LumiCalendar n'envoie pas de rampes OSC : chaque changement de volume ou de mode écrit sur la carte SD du MiniMad. Il n'envoie donc un volume ou un mode que s'il change.
 
-### Faut-il une séquence noire ?
+### Mode de lecture par plage
 
-**Pas pour la fin de plage** : en mode « une fois puis blackout », le MiniMad passe au noir tout seul quand la dernière boucle se termine.
+Chaque plage peut changer le mode de lecture du MiniMad à son début (`/playback_mode/N`). Les numéros sont ceux de la liste « Playback mode » de la fenêtre d'export MadMapper, en comptant à partir de 0. La documentation garageCube ne confirme que le 1 (« Répéter la liste des séquences ») : ajoute les autres dans **Réglages → Modes de lecture** en les lisant dans ta fenêtre d'export.
 
-**Elle reste utile dans deux cas**, d'où le réglage « Arrêt manuel » :
+- Mode où le MiniMad joue une fois : LumiCalendar envoie `/replay` au début de chaque boucle.
+- Mode où le MiniMad boucle tout seul (coche « boucle seul ») : LumiCalendar lance la première boucle, compte les suivantes et met en Stop après la dernière.
 
-1. **Le bouton Arrêt de l'interface.** La liste OSC officielle du MiniMad Light n'a pas de commande « stop » ni « blackout » (le blackout existe aux boutons et au clavier). Sans séquence noire, l'arrêt met la luminosité et le volume à zéro (deux écritures sur la carte SD, niveaux rétablis au lancement suivant).
-2. **Une coupure de courant hors plage.** Au retour du courant, le MiniMad démarre seul sur une séquence. Si c'est une séquence noire, rien ne s'allume. Sinon, LumiCalendar coupe les niveaux dès que le MiniMad est prêt, mais la séquence a pu s'allumer une minute.
+## Volume par séquence
 
-Si ton « stop » passe déjà au noir par OSC, dis-le : il suffit de changer la commande dans **Réglages → Avancé**.
+Dans l'onglet **État**, carte Commande :
 
-## Niveaux audio par séquence
+1. Choisis la séquence, **Play**.
+2. Ajuste le volume (curseur ou boutons −5 / +1…). Le volume part quand tu lâches le curseur.
+3. **Garder ce volume pour la séquence**.
 
-Dans **Séquences et son** :
+À chaque lancement, LumiCalendar envoie le volume de la séquence **seulement s'il est différent** du dernier envoyé. Laisse le volume vide dans **Séquences** pour ne pas y toucher.
 
-1. Choisis la séquence, **Lancer en continu**.
-2. Ajuste le volume (curseur ou boutons −5 / +1…). Le niveau part quand tu lâches le curseur.
-3. **Enregistrer pour cette séquence**, puis **Enregistrer** en bas de l'écran.
+## TouchOSC
 
-À chaque lancement, LumiCalendar envoie le volume de la séquence **seulement s'il est différent** du dernier envoyé. Une installation qui joue toujours la même séquence n'écrit donc jamais sur la carte SD du MiniMad. Laisse le champ vide pour « ne pas toucher ».
+Le guide MiniMad décrit le modèle TouchOSC officiel : trois pages (boutons physiques, lecture, arrêt), et un bouton SYNC qui **reçoit l'état du MiniMad**. Le fichier du modèle n'est plus en ligne. Si tu l'as, envoie-le : il contient toutes les adresses OSC qu'il utilise, dont celles du retour d'état, que LumiCalendar pourrait lire pour savoir ce que joue vraiment le MiniMad.
 
 ## Ce qui reste à vérifier sur ton MiniMad
 
@@ -118,9 +120,10 @@ Tout ce qui en dépend se règle dans l'interface, sans toucher au code :
 | Test | Réglage concerné |
 |---|---|
 | `/media_index` lance-t-il la lecture tout de suite ? `/replay` relance-t-il après la fin ? | Réglages → « Recharger la séquence à chaque boucle », ou Avancé |
-| Quelle séquence part seule au démarrage du MiniMad ? | Réglages → Arrêt manuel |
+| Quels numéros de mode de lecture correspondent à quoi ? | Réglages → Modes de lecture |
 | Combien de temps met le MiniMad à démarrer ? | Réglages → Attente au démarrage (90 s par défaut) |
-| La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Séquences → durée, Réglages → pause entre boucles |
+| La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Séquences → durée, plage → pause entre boucles |
+| `/replay` puis `/pause` donne-t-il bien un noir propre ? | Réglages → Avancé (commande « stop ») |
 
 Pour tester à la main depuis le Raspberry : `lumi osc /media_index i 1`, `lumi osc /replay`.
 
