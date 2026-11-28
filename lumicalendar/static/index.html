@@ -117,6 +117,12 @@ code{background:#0d1014;padding:1px 5px;border-radius:5px}
   <div class="carte"><h2>Prochain départ</h2><div id="prochain" class="doux">–</div></div>
   <div class="carte"><h2>Appareils</h2><div id="appareils" class="doux">–</div></div>
   <div class="carte">
+    <h2>Retour du MiniMad</h2>
+    <div class="doux">Comme le bouton SYNC de TouchOSC : demande au MiniMad ce qu'il joue, son volume et sa luminosité.</div>
+    <div id="retour" class="doux" style="margin-top:8px"></div>
+    <div class="boutons"><button class="b" id="btSync">Demander l'état (SYNC)</button></div>
+  </div>
+  <div class="carte">
     <h2>Heure et Raspberry</h2>
     <div class="ligne"><span>Heure du Raspberry</span><b id="heurePi">–</b></div>
     <div class="ligne"><span>Heure de ce téléphone</span><b id="heureTel">–</b></div>
@@ -309,9 +315,12 @@ function afficherEtat(){
   $("#temperature").textContent=s.temperature!=null?s.temperature+" °C":"–";
   $("#alim").textContent=s.alimentation==null?"–":s.alimentation==="0x0"?"OK":"Problème ("+s.alimentation+")";
   $("#journal").innerHTML=(E.evenements||[]).slice().reverse().map(ev=>`<div class="${ev.alerte?"alerte":""}"><span class="doux">${ev.t.slice(8,10)}/${ev.t.slice(5,7)} ${ev.t.slice(11,19)}</span> ${h(ev.texte)}</div>`).join("");
+  const ret=E.retour_minimad||[];
+  $("#retour").innerHTML=ret.length?ret.map(r=>`<div class="ligne"><span><code>${h(r.adresse)}</code></span><span>${h(r.valeurs.join(" "))} <span class="doux">${r.t.slice(11,19)}</span></span></div>`).join(""):"Rien reçu pour l'instant.";
   $("#version").textContent=`LumiCalendar ${E.version}${E.simulation?" · simulation":""}`;
   if(!glisse&&E.niveaux&&E.niveaux.volume!=null){$("#cVolume").value=Math.round(E.niveaux.volume*100);$("#cVolumeTexte").textContent=pct(E.niveaux.volume);}
 }
+$("#btSync").onclick=()=>ordre({action:"etat_minimad"},"Demande envoyée");
 $("#btReprendre").onclick=()=>ordre({action:"reprendre"},"Planning repris");
 $("#btPlay").onclick=()=>ordre({action:"play",sequence:+$("#cSequence").value},"Play");
 $("#btPause").onclick=()=>ordre({action:"pause"},"Pause");

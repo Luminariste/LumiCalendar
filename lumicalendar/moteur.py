@@ -59,11 +59,12 @@ class Moteur:
     def __init__(self, simulation=False, port_simulation=None):
         self.simulation = simulation
         self.port_simulation = port_simulation
-        self.osc = EmetteurOSC()
+        self.retour = {}  # derniers messages reçus du MiniMad (adresse -> valeurs, heure)
         self.verrou = threading.RLock()
         self.evenements = collections.deque(maxlen=100)
         self.reglages = commun.lire_reglages()
         self.mtime_reglages = self._mtime()
+        self.osc = EmetteurOSC(self.reglages.get("port_retour"))
         self.niveaux = commun.lire_json(commun.FICHIER_NIVEAUX, {}) or {}
         self.boucle = None           # boucle en cours : sequence, debut, fin (horodatages), pause
         self.pause_depuis = None     # bouton Pause : horodatage du début de la pause
@@ -314,6 +315,9 @@ class Moteur:
                 self.envoyer("volume", valeur=valeur)
                 self.enregistrer_niveau("volume", valeur)
                 self.noter(f"Volume : {round(valeur * 100)} % (manuel).")
+            elif action == "etat_minimad":
+                self.envoyer("etat_minimad")
+                self.noter("Demande d'état envoyée au MiniMad (SYNC).")
             elif action == "regler_heure":
                 self.regler_heure(float(o["timestamp"]))
             elif action == "redemarrer_minimad":
@@ -438,6 +442,7 @@ class Moteur:
                 "systeme": self.systeme,
                 "niveaux": {"volume": self.niveaux.get("volume"), "mode_lecture": self.niveaux.get("mode_lecture")},
                 "evenements": list(self.evenements)[-40:],
+                "retour_minimad": [dict(adresse=a, **v) for a, v in sorted(self.retour.items())][:40],
             }
 
     def ecrire_etat(self):
@@ -457,8 +462,22 @@ class Moteur:
             except Exception as erreur:  # un ordre mal formé ne doit jamais arrêter le moteur
                 self.noter(f"Ordre refusé : {erreur}", logging.WARNING)
 
+    def ecouter_minimad(self):
+        """Retour d'état du MiniMad (ce que TouchOSC affiche après SYNC). Lu et affiché, pas encore utilisé."""
+        while True:
+            try:
+                hote, (adresse, valeurs) = self.osc.recevoir()
+            except (OSError, ValueError, IndexError):
+                time.sleep(1)
+                continue
+            with self.verrou:
+                if not self.retour:
+                    self.noter(f"Premier retour d'état reçu du MiniMad ({hote}).")
+                self.retour[adresse] = {"valeurs": valeurs, "t": datetime.now().isoformat(timespec="seconds")}
+
     def tourner(self):
         threading.Thread(target=self.ecouter_ordres, daemon=True).start()
+        threading.Thread(target=self.ecouter_minimad, daemon=True).start()
         threading.Thread(target=self.surveiller, daemon=True).start()
         while True:
             try:

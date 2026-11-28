@@ -12,7 +12,7 @@
   let R = {
     nom_installation: "Un oiseau de passage (démo)",
     minimads: [{ nom: "MiniMad", ip: "192.168.0.200" }],
-    port_osc: 1111,
+    port_osc: 1111, port_retour: 9000,
     pixlites: [{ nom: "PixLite A à H", ip: "192.168.0.50" }, { nom: "PixLite I à P", ip: "192.168.0.51" }],
     sequences: [
       { index: 0, nom: "Oiseaux, version soir", duree: 418.1, volume: 0.8 },
@@ -25,7 +25,7 @@
     commandes: {
       charger: [["/media_index", "{index}"]], lancer: [["/replay"]], play: [["/play"]], pause: [["/pause"]],
       stop: [["/replay"], ["/pause"]], volume: [["/master_audio_level", "{valeur}"]],
-      mode_lecture: [["/playback_mode/{index}"]], eteindre: [["/shutdown", 1]],
+      mode_lecture: [["/playback_mode/{index}"]], eteindre: [["/shutdown", 1]], etat_minimad: [["/refresh_feedback", 1.0]],
     },
     ssh_minimad: "pi",
     plages: [
@@ -40,6 +40,7 @@
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
   let boucle = null, pauseDepuis = null, manuel = null, suspendu = null, plageEnCours = null, chargee = null, stoppe = false;
   const niveaux = {};
+  let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
   const mode = i => R.modes_lecture.find(m => m.index === i);
 
@@ -135,6 +136,7 @@
       appareils: [...R.minimads.map(a => ({ ...a, genre: "MiniMad", joignable: true })), ...R.pixlites.map(a => ({ ...a, genre: "PixLite", joignable: true }))],
       systeme: { temperature: 41.2, alimentation: "0x0", uptime: 86400 }, niveaux: { volume: niveaux.volume ?? null },
       evenements: evenements.slice(-40),
+      retour_minimad: Object.keys(retour).sort().map(a => ({ adresse: a, ...retour[a] })),
     };
   }
 
@@ -156,6 +158,14 @@
       case "stop": { const f = fenetreActive(t); manuel = null; if (f) suspendu = f.fin.getTime() / 1000; arreter("demandé depuis l'interface" + (f ? `, plage suspendue jusqu'à ${hm(f.fin)}` : "")); break; }
       case "reprendre": suspendu = null; noter("Planning repris."); break;
       case "volume": osc("/master_audio_level", o.valeur); niveaux.volume = o.valeur; noter(`Volume : ${Math.round(o.valeur * 100)} % (manuel).`); break;
+      case "etat_minimad": {
+        osc("/refresh_feedback", 1);
+        const tt = iso(new Date()), val = v => ({ valeurs: [v], t: tt });
+        retour = { "/master_audio_level": val(niveaux.volume ?? 0.8), "/master_luminosity/all": val(1), "/playing": val(boucle && !pauseDepuis ? 1 : 0) };
+        if (chargee != null) retour[`/media_index/${chargee}`] = val(1);
+        noter("Demande d'état envoyée au MiniMad (SYNC).");
+        break;
+      }
       case "regler_heure": noter(`(démo) Heure réglée sur ${new Date(o.timestamp * 1000).toLocaleString("fr-FR")}.`); break;
       case "redemarrer_minimad": noter("(démo) Redémarrage du MiniMad."); break;
       case "eteindre": noter("(démo) Extinction : MiniMad puis Raspberry."); break;

@@ -109,9 +109,21 @@ Dans l'onglet **État**, carte Commande :
 
 À chaque lancement, LumiCalendar envoie le volume de la séquence **seulement s'il est différent** du dernier envoyé. Laisse le volume vide dans **Séquences** pour ne pas y toucher.
 
-## TouchOSC
+## Ce que nous apprend le modèle TouchOSC
 
-Le guide MiniMad décrit le modèle TouchOSC officiel : trois pages (boutons physiques, lecture, arrêt), et un bouton SYNC qui **reçoit l'état du MiniMad**. Le fichier du modèle n'est plus en ligne. Si tu l'as, envoie-le : il contient toutes les adresses OSC qu'il utilise, dont celles du retour d'état, que LumiCalendar pourrait lire pour savoir ce que joue vraiment le MiniMad.
+Les modèles TouchOSC du MiniMad (`MiniMad_4` et ta version `CYMO`) utilisent ces adresses :
+
+| Adresse | Effet | Dans LumiCalendar |
+|---|---|---|
+| `/refresh_feedback` | Bouton SYNC : le MiniMad renvoie son état | Bouton « Demander l'état (SYNC) » dans État ; les réponses s'affichent |
+| `/playing` 0 ou 1 | Pause ou lecture (et l'état renvoyé) | Lu dans le retour d'état |
+| `/media_index/N` | Choisir la séquence N | Utilisé |
+| `/replay` | Repartir au début | Utilisé (boucles et Stop) |
+| `/master_audio_level` | Volume | Utilisé |
+| `/master_luminosity/all`, `/shutdown/all` | Luminosité ou arrêt de tous les MiniMad du groupe | Non utilisé |
+| `/red_button`, `/yellow_button`, `/blue_button`, `/up_button`, `/down_button`, `/left_button`, `/right_button` | Les 7 boutons physiques (1 appuyé, 0 relâché) | Non utilisé. Pourrait déclencher le blackout (Jaune + Rouge) ou changer de mode de lecture (Haut), à tester |
+
+LumiCalendar envoie ses messages depuis le port 9000, comme TouchOSC, pour que le MiniMad puisse y renvoyer son état. Ce retour n'est pas documenté par garageCube : s'il arrive, on pourra s'en servir pour vérifier que le MiniMad joue vraiment.
 
 ## Ce qui reste à vérifier sur ton MiniMad
 
@@ -124,6 +136,7 @@ Tout ce qui en dépend se règle dans l'interface, sans toucher au code :
 | Combien de temps met le MiniMad à démarrer ? | Réglages → Attente au démarrage (90 s par défaut) |
 | La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Séquences → durée, plage → pause entre boucles |
 | `/replay` puis `/pause` donne-t-il bien un noir propre ? | Réglages → Avancé (commande « stop ») |
+| Le bouton SYNC de LumiCalendar reçoit-il un retour ? Lequel ? | Rien à régler : dis-moi ce qui s'affiche |
 
 Pour tester à la main depuis le Raspberry : `lumi osc /media_index i 1`, `lumi osc /replay`.
 

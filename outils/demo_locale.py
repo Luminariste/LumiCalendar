@@ -27,9 +27,13 @@ def minimad_simule():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind(("127.0.0.1", PORT_MINIMAD))
     while True:
-        donnees, _ = s.recvfrom(4096)
+        donnees, source = s.recvfrom(4096)
         adresse, args = osc.decoder(donnees)
         print("  MiniMad simulé reçoit :", adresse, *args, flush=True)
+        if adresse == "/refresh_feedback":  # répond comme le ferait le MiniMad (adresses de TouchOSC)
+            for message in (osc.encoder("/playing", 1.0), osc.encoder("/master_audio_level", 0.8),
+                            osc.encoder("/master_luminosity/all", 1.0), osc.encoder("/media_index/0", 1.0)):
+                s.sendto(message, source)
 
 
 def main():

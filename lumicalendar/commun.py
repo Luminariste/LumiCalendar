@@ -19,6 +19,8 @@ REGLAGES_DEFAUT = {
     "nom_installation": "Un oiseau de passage",
     "minimads": [{"nom": "MiniMad", "ip": "192.168.0.200"}],
     "port_osc": 1111,
+    # Port d'où partent les messages et où le MiniMad renvoie son état (comme TouchOSC).
+    "port_retour": 9000,
     "pixlites": [
         {"nom": "PixLite A à H", "ip": "192.168.0.50"},
         {"nom": "PixLite I à P", "ip": "192.168.0.51"},
@@ -47,6 +49,8 @@ REGLAGES_DEFAUT = {
         "volume": [["/master_audio_level", "{valeur}"]],
         "mode_lecture": [["/playback_mode/{index}"]],
         "eteindre": [["/shutdown", 1]],
+        # Bouton SYNC du modèle TouchOSC officiel : demande au MiniMad de renvoyer son état.
+        "etat_minimad": [["/refresh_feedback", 1.0]],
     },
     "ssh_minimad": "pi",
     "plages": [

@@ -55,8 +55,19 @@ def decoder(paquet):
 
 
 class EmetteurOSC:
-    def __init__(self):
+    """Envoie depuis un port fixe, comme TouchOSC : le MiniMad peut y renvoyer son état."""
+
+    def __init__(self, port_local=None):
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        if port_local:
+            try:
+                self._socket.bind(("0.0.0.0", int(port_local)))
+            except OSError:
+                pass  # port pris : on envoie quand même, sans retour d'état
+
+    def recevoir(self):
+        donnees, (hote, _) = self._socket.recvfrom(65536)
+        return hote, decoder(donnees)
 
     def envoyer(self, hote, port, adresse, *arguments):
         self._socket.sendto(encoder(adresse, *arguments), (hote, int(port)))
