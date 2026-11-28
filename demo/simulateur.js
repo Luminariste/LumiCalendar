@@ -18,9 +18,7 @@
       { index: 0, nom: "Oiseaux, version soir", duree: 418.1, volume: 0.8 },
       { index: 1, nom: "Oiseaux, version douce", duree: 240, volume: 0.55 },
     ],
-    modes_lecture: [
-      { index: 1, nom: "Répéter la liste des séquences", boucle_seul: true },
-    ],
+    mode_export: 3,
     attente_demarrage_minimad: 90, envoyer_volume: true, charger_a_chaque_boucle: false,
     commandes: {
       charger: [["/media_index", "{index}"]], lancer: [["/replay"]], play: [["/play"]], pause: [["/pause"]],
@@ -31,7 +29,7 @@
     plages: [
       { id: "demo", nom: "Démo en cours", jours: [0, 1, 2, 3, 4, 5, 6], date: null, debut: hm(debutDemo), boucles: 12, pause: 0, sequence: 0, mode_lecture: null, active: true, eteint: false },
       { id: "semaine", nom: "Soirée", jours: [0, 1, 2, 3], date: null, debut: "17:30", boucles: 47, pause: 0, sequence: 0, mode_lecture: null, active: true, eteint: false },
-      { id: "we", nom: "Week-end", jours: [4, 5], date: null, debut: "18:00", boucles: 30, pause: 5, sequence: 1, mode_lecture: null, active: true, eteint: false },
+      { id: "we", nom: "Week-end", jours: [4, 5], date: null, debut: "18:00", boucles: 12, pause: 0, sequence: 0, mode_lecture: 1, active: true, eteint: false },
       { id: "noel", nom: "Noël", jours: [], date: `${new Date().getFullYear()}-12-24`, debut: "17:30", boucles: 1, pause: 0, sequence: 0, mode_lecture: null, active: true, eteint: true },
     ],
   };
@@ -42,16 +40,20 @@
   const niveaux = {};
   let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
-  const mode = i => R.modes_lecture.find(m => m.index === i);
+  const MODES = { 0: { nom: "Séquence en boucle", seul: true, liste: false }, 1: { nom: "Liste en boucle", seul: true, liste: true },
+    2: { nom: "Liste en boucle, ordre aléatoire", seul: true, liste: true }, 3: { nom: "Une fois puis noir", seul: false, liste: false },
+    4: { nom: "Une fois puis image figée", seul: false, liste: false } };
+  const modePlage = p => MODES[p.mode_lecture ?? R.mode_export ?? 3];
+  const dureeBoucle = p => modePlage(p).liste ? R.sequences.reduce((t, x) => t + x.duree, 0) : (seq(p.sequence) || { duree: 0 }).duree;
 
   function fenetres(jour) {
     const plages = R.plages.filter(p => p.active !== false);
     const datees = plages.filter(p => p.date === isoDate(jour));
     const retenues = datees.length ? datees : plages.filter(p => !p.date && p.jours.includes((jour.getDay() + 6) % 7));
     return retenues.filter(p => !p.eteint).map(p => {
-      const [h1, m1] = p.debut.split(":").map(Number), s = seq(p.sequence), n = p.boucles;
+      const [h1, m1] = p.debut.split(":").map(Number), n = p.boucles;
       const debut = new Date(jour.getFullYear(), jour.getMonth(), jour.getDate(), h1, m1);
-      const fin = new Date(debut.getTime() + ((s ? s.duree : 0) * n + (n - 1) * (p.pause || 0)) * 1000);
+      const fin = new Date(debut.getTime() + (dureeBoucle(p) * n + (n - 1) * (p.pause || 0)) * 1000);
       return { debut, fin, plage: p };
     }).sort((a, b) => a.debut - b.debut);
   }
@@ -65,7 +67,7 @@
     return null;
   }
 
-  function lancer(s, origine, pause = 0, numero = null, total = null, auto = false) {
+  function lancer(s, origine, pause = 0, numero = null, total = null, auto = false, duree = null) {
     if (!auto) {
       if (R.envoyer_volume && s.volume != null && niveaux.volume !== s.volume) {
         osc("/master_audio_level", s.volume); niveaux.volume = s.volume;
@@ -77,7 +79,7 @@
     }
     pauseDepuis = null;
     const t = Date.now() / 1000;
-    boucle = { sequence: s.index, nom: s.nom, debut: t, fin: t + s.duree, pause, origine, numero, total };
+    boucle = { sequence: s.index, nom: s.nom, debut: t, fin: t + (duree || s.duree), pause, origine, numero, total };
     noter(origine === "manuel" ? `Boucle lancée : « ${s.nom} » (manuel, en continu).` : `Boucle ${numero} sur ${total} : « ${s.nom} ».`);
   }
   function arreter(raison) {
@@ -98,13 +100,13 @@
       const p = f.plage, s = seq(p.sequence), cle = iso(f.debut);
       if (!s) return;
       if (!plageEnCours || plageEnCours.cle !== cle) {
-        const cycle = s.duree + (p.pause || 0);
+        const cycle = dureeBoucle(p) + (p.pause || 0);
         const deja = Math.floor((t - f.debut) / 1000 / cycle);
         plageEnCours = { cle, boucles: p.boucles, jouees: Math.min(deja, p.boucles), terminee: false, lancee: false };
         chargee = null;
         if (p.mode_lecture != null && niveaux.mode_lecture !== p.mode_lecture) {
           osc(`/playback_mode/${p.mode_lecture}`); niveaux.mode_lecture = p.mode_lecture;
-          noter(`Mode de lecture : ${(mode(p.mode_lecture) || {}).nom || p.mode_lecture}.`);
+          noter(`Mode de lecture du MiniMad : ${MODES[p.mode_lecture].nom}.`);
         }
         if (deja) noter(`Reprise de la plage « ${p.nom} » en cours.`);
       }
@@ -112,9 +114,9 @@
       pc.boucles = p.boucles;
       if (pc.terminee) return;
       if (pc.jouees < pc.boucles && t < f.fin) {
-        const auto = !!(mode(p.mode_lecture) || {}).boucle_seul && pc.lancee;
+        const auto = modePlage(p).seul && pc.lancee;
         pc.jouees += 1; pc.lancee = true;
-        return lancer(s, "planning", p.pause || 0, pc.jouees, pc.boucles, auto);
+        return lancer(s, "planning", p.pause || 0, pc.jouees, pc.boucles, auto, dureeBoucle(p));
       }
       pc.terminee = true;
       return arreter(`fin de la plage « ${p.nom} », dernière boucle terminée`);
@@ -128,7 +130,7 @@
     const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.1.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.2.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
@@ -158,6 +160,12 @@
       case "stop": { const f = fenetreActive(t); manuel = null; if (f) suspendu = f.fin.getTime() / 1000; arreter("demandé depuis l'interface" + (f ? `, plage suspendue jusqu'à ${hm(f.fin)}` : "")); break; }
       case "reprendre": suspendu = null; noter("Planning repris."); break;
       case "volume": osc("/master_audio_level", o.valeur); niveaux.volume = o.valeur; noter(`Volume : ${Math.round(o.valeur * 100)} % (manuel).`); break;
+      case "boutons": {
+        const noms = { red: "Rouge", yellow: "Jaune", blue: "Bleu", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" };
+        o.appuis.forEach(b => osc(`/${b}_button`, 1)); o.appuis.slice().reverse().forEach(b => osc(`/${b}_button`, 0));
+        noter("Bouton MiniMad : " + o.appuis.map(b => noms[b]).join(" + ") + (o.duree >= 1 ? " (long)" : "") + ".");
+        break;
+      }
       case "etat_minimad": {
         osc("/refresh_feedback", 1);
         const tt = iso(new Date()), val = v => ({ valeurs: [v], t: tt });

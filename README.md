@@ -92,12 +92,19 @@ Sur site, l'interface est à **http://192.168.0.150** depuis le wifi de l'instal
 - Mesure la durée exacte de chaque séquence et saisis-la dans **Séquences** : elle sert à compter les boucles et à calculer la fin.
 - LumiCalendar n'envoie pas de rampes OSC : chaque changement de volume ou de mode écrit sur la carte SD du MiniMad. Il n'envoie donc un volume ou un mode que s'il change.
 
-### Mode de lecture par plage
+### Modes de lecture
 
-Chaque plage peut changer le mode de lecture du MiniMad à son début (`/playback_mode/N`). Les numéros sont ceux de la liste « Playback mode » de la fenêtre d'export MadMapper, en comptant à partir de 0. La documentation garageCube ne confirme que le 1 (« Répéter la liste des séquences ») : ajoute les autres dans **Réglages → Modes de lecture** en les lisant dans ta fenêtre d'export.
+La fenêtre d'export MadMapper propose 5 modes, dans cet ordre (guide garageCube « My first MiniMad video export » ; le guide MiniMad confirme `/playback_mode/1` = répéter la liste) :
 
-- Mode où le MiniMad joue une fois : LumiCalendar envoie `/replay` au début de chaque boucle.
-- Mode où le MiniMad boucle tout seul (coche « boucle seul ») : LumiCalendar lance la première boucle, compte les suivantes et met en Stop après la dernière.
+| N° | MadMapper | Ce que fait LumiCalendar |
+|---|---|---|
+| 0 | Play media in loop | Le MiniMad répète la séquence seul. LumiCalendar compte les boucles et fait Stop à la fin. |
+| 1 | Repeat media list | Toute la liste en boucle. Une boucle = toute la liste (somme des durées). |
+| 2 | Repeat media list randomly | Pareil, dans le désordre. |
+| 3 | Play media once and blackout | LumiCalendar relance chaque boucle (`/replay`). |
+| 4 | Play media once and freeze | Pareil ; l'image figée est noire si la séquence finit au noir. |
+
+Dans **Séquences**, indique le mode choisi à l'export. Chaque plage peut garder ce mode ou en imposer un autre à son début (`/playback_mode/N`, envoyé seulement s'il change car il écrit sur la carte SD). Décoche « Start with last played media » à l'export.
 
 ## Volume par séquence
 
@@ -121,7 +128,7 @@ Les modèles TouchOSC du MiniMad (`MiniMad_4` et ta version `CYMO`) utilisent ce
 | `/replay` | Repartir au début | Utilisé (boucles et Stop) |
 | `/master_audio_level` | Volume | Utilisé |
 | `/master_luminosity/all`, `/shutdown/all` | Luminosité ou arrêt de tous les MiniMad du groupe | Non utilisé |
-| `/red_button`, `/yellow_button`, `/blue_button`, `/up_button`, `/down_button`, `/left_button`, `/right_button` | Les 7 boutons physiques (1 appuyé, 0 relâché) | Non utilisé. Pourrait déclencher le blackout (Jaune + Rouge) ou changer de mode de lecture (Haut), à tester |
+| `/red_button`, `/yellow_button`, `/blue_button`, `/up_button`, `/down_button`, `/left_button`, `/right_button` | Les 7 boutons physiques (1 appuyé, 0 relâché) | Page **Boutons** : émulation du boîtier et raccourcis (blackout, luminosité, recommencer, extinction) |
 
 LumiCalendar envoie ses messages depuis le port 9000, comme TouchOSC, pour que le MiniMad puisse y renvoyer son état. Ce retour n'est pas documenté par garageCube : s'il arrive, on pourra s'en servir pour vérifier que le MiniMad joue vraiment.
 
@@ -132,7 +139,7 @@ Tout ce qui en dépend se règle dans l'interface, sans toucher au code :
 | Test | Réglage concerné |
 |---|---|
 | `/media_index` lance-t-il la lecture tout de suite ? `/replay` relance-t-il après la fin ? | Réglages → « Recharger la séquence à chaque boucle », ou Avancé |
-| Quels numéros de mode de lecture correspondent à quoi ? | Réglages → Modes de lecture |
+| `/playback_mode/N` suit-il bien l'ordre de la liste MadMapper ? | Séquences → mode de l'export, plage → mode |
 | Combien de temps met le MiniMad à démarrer ? | Réglages → Attente au démarrage (90 s par défaut) |
 | La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Séquences → durée, plage → pause entre boucles |
 | `/replay` puis `/pause` donne-t-il bien un noir propre ? | Réglages → Avancé (commande « stop ») |

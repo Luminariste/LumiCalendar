@@ -19,10 +19,25 @@ def plages_du_jour(reglages, date):
     return [p for p in retenues if not p.get("eteint")]
 
 
+def mode_plage(reglages, plage):
+    from .commun import MODES_LECTURE
+    index = plage.get("mode_lecture")
+    if index is None:
+        index = reglages.get("mode_export", 3)
+    return MODES_LECTURE.get(index, MODES_LECTURE[3])
+
+
+def duree_boucle(reglages, plage):
+    """Une boucle = la séquence, ou toute la liste des séquences dans les modes « liste »."""
+    if mode_plage(reglages, plage)["liste"]:
+        return sum(float(s["duree"]) for s in reglages.get("sequences", []))
+    seq = sequence(reglages, plage.get("sequence"))
+    return float(seq["duree"]) if seq else 0.0
+
+
 def fin_prevue(reglages, plage, debut):
     """Fin de la dernière boucle : début + boucles × durée + (boucles − 1) × pause."""
-    seq = sequence(reglages, plage.get("sequence"))
-    duree = float(seq["duree"]) if seq else 0.0
+    duree = duree_boucle(reglages, plage)
     n = int(plage.get("boucles", 1))
     return debut + timedelta(seconds=n * duree + (n - 1) * float(plage.get("pause", 0)))
 

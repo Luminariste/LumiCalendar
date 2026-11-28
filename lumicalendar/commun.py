@@ -30,12 +30,9 @@ REGLAGES_DEFAUT = {
     "sequences": [
         {"index": 0, "nom": "Séquence principale", "duree": 418.1, "volume": 0.8},
     ],
-    # Modes de lecture du MiniMad (/playback_mode/N). Les numéros sont ceux de la liste de la fenêtre
-    # d'export MadMapper, en comptant à partir de 0. Seul le 1 est confirmé par la doc garageCube.
-    # boucle_seul : le MiniMad enchaîne les boucles tout seul, LumiCalendar ne fait que compter et arrêter.
-    "modes_lecture": [
-        {"index": 1, "nom": "Répéter la liste des séquences", "boucle_seul": True},
-    ],
+    # Mode de lecture choisi dans la fenêtre d'export MadMapper (voir MODES_LECTURE).
+    # Utilisé quand une plage ne change pas le mode.
+    "mode_export": 3,
     "attente_demarrage_minimad": 90,
     "envoyer_volume": True,
     "charger_a_chaque_boucle": False,
@@ -68,6 +65,17 @@ REGLAGES_DEFAUT = {
             "eteint": False,
         }
     ],
+}
+
+# Liste « Playback mode » de la fenêtre d'export MadMapper, dans l'ordre (guide garageCube
+# « My first MiniMad video export » ; /playback_mode/1 = répéter la liste, confirmé par le guide MiniMad).
+# seul : le MiniMad enchaîne lui-même ; liste : une boucle = toute la liste des séquences.
+MODES_LECTURE = {
+    0: {"nom": "Séquence en boucle", "madmapper": "Play media in loop", "seul": True, "liste": False},
+    1: {"nom": "Liste en boucle", "madmapper": "Repeat media list", "seul": True, "liste": True},
+    2: {"nom": "Liste en boucle, ordre aléatoire", "madmapper": "Repeat media list randomly", "seul": True, "liste": True},
+    3: {"nom": "Une fois puis noir", "madmapper": "Play media once and blackout", "seul": False, "liste": False},
+    4: {"nom": "Une fois puis image figée", "madmapper": "Play media once and freeze", "seul": False, "liste": False},
 }
 
 HEURE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -153,6 +161,9 @@ def valider(reglages):
         s.pop("luminosite", None)
         s.setdefault("nom", f"Séquence {s['index']}")
     _nombre(r["attente_demarrage_minimad"], "L'attente au démarrage", 0, 600)
+    if r["mode_export"] not in MODES_LECTURE:
+        raise ErreurReglages("Mode de lecture de l'export inconnu.")
+    r.pop("modes_lecture", None)
     for p in r["plages"]:
         if not p.get("eteint"):
             if not HEURE.match(str(p.get("debut", ""))):
@@ -161,8 +172,7 @@ def valider(reglages):
             p["pause"] = _nombre(p.get("pause", 0), f"La pause de « {p.get('nom')} »", 0, 3600)
             if p.get("sequence") not in index_vus:
                 raise ErreurReglages(f"La plage « {p.get('nom')} » utilise une séquence qui n'existe pas.")
-            modes = [m.get("index") for m in r.get("modes_lecture", [])]
-            if p.get("mode_lecture") is not None and p["mode_lecture"] not in modes:
+            if p.get("mode_lecture") is not None and p["mode_lecture"] not in MODES_LECTURE:
                 raise ErreurReglages(f"La plage « {p.get('nom')} » utilise un mode de lecture qui n'existe pas.")
             p.setdefault("mode_lecture", None)
             p.pop("fin", None)

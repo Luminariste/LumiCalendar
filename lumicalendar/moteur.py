@@ -165,22 +165,14 @@ class Moteur:
         self.noter(f"Volume réglé à {round(valeur * 100)} % pour « {seq['nom']} ».")
 
     # -- lecture ----------------------------------------------------------
-    def mode_lecture(self, index):
-        """Change le mode de lecture du MiniMad, seulement s'il est différent (écriture sur sa carte SD)."""
-        for m in self.reglages.get("modes_lecture", []):
-            if m.get("index") == index:
-                return m
-        return None
-
     def appliquer_mode(self, index):
         if index is None or self.niveaux.get("mode_lecture") == index:
             return
         self.envoyer("mode_lecture", index=index)
         self.enregistrer_niveau("mode_lecture", index)
-        mode = self.mode_lecture(index) or {}
-        self.noter(f"Mode de lecture : {mode.get('nom', index)}.")
+        self.noter(f"Mode de lecture du MiniMad : {commun.MODES_LECTURE[index]['nom']}.")
 
-    def lancer(self, seq, origine, pause=0.0, numero=None, total=None, relance_auto=False):
+    def lancer(self, seq, origine, pause=0.0, numero=None, total=None, relance_auto=False, duree=None):
         maintenant = time.time()
         if not relance_auto:  # en mode « le MiniMad boucle seul », on ne fait que compter
             self.appliquer_volume(seq)
@@ -193,7 +185,7 @@ class Moteur:
                 self.stoppe = False
         self.pause_depuis = None
         self.boucle = {"sequence": seq["index"], "nom": seq["nom"], "debut": maintenant,
-                       "fin": maintenant + float(seq["duree"]), "pause": float(pause),
+                       "fin": maintenant + float(duree or seq["duree"]), "pause": float(pause),
                        "origine": origine, "numero": numero, "total": total}
         if origine == "manuel":
             self.noter(f"Boucle lancée : « {seq['nom']} » (manuel, en continu).")
@@ -247,7 +239,7 @@ class Moteur:
                     return
                 if not pc or pc["cle"] != cle:
                     # Démarrage de plage, ou reprise après coupure : on estime les boucles déjà passées.
-                    cycle = float(seq["duree"]) + float(p.get("pause", 0))
+                    cycle = planning.duree_boucle(self.reglages, p) + float(p.get("pause", 0))
                     deja = int((maintenant - fenetre["debut"]).total_seconds() // cycle) if cycle > 0 else 0
                     pc = self.plage_en_cours = {"cle": cle, "boucles": p["boucles"],
                                                 "jouees": min(deja, p["boucles"]), "terminee": False}
@@ -259,11 +251,11 @@ class Moteur:
                 if pc["terminee"]:
                     return
                 if pc["jouees"] < pc["boucles"] and maintenant < fenetre["fin"]:
-                    mode = self.mode_lecture(p.get("mode_lecture")) or {}
-                    auto = bool(mode.get("boucle_seul")) and pc.get("lancee", False)
+                    auto = planning.mode_plage(self.reglages, p)["seul"] and pc.get("lancee", False)
                     pc["jouees"] += 1
                     pc["lancee"] = True
-                    return self.lancer(seq, "planning", p.get("pause", 0), pc["jouees"], pc["boucles"], auto)
+                    return self.lancer(seq, "planning", p.get("pause", 0), pc["jouees"], pc["boucles"], auto,
+                                       planning.duree_boucle(self.reglages, p))
                 pc["terminee"] = True
                 return self.arreter(f"fin de la plage « {p.get('nom')} », dernière boucle terminée")
             if pc:
@@ -315,6 +307,8 @@ class Moteur:
                 self.envoyer("volume", valeur=valeur)
                 self.enregistrer_niveau("volume", valeur)
                 self.noter(f"Volume : {round(valeur * 100)} % (manuel).")
+            elif action == "boutons":
+                threading.Thread(target=self.appuyer, args=(o,), daemon=True).start()
             elif action == "etat_minimad":
                 self.envoyer("etat_minimad")
                 self.noter("Demande d'état envoyée au MiniMad (SYNC).")
@@ -326,6 +320,27 @@ class Moteur:
                 self.eteindre()
             else:
                 self.noter(f"Ordre inconnu ignoré : {action!r}.", logging.WARNING)
+
+    BOUTONS = ("red", "yellow", "blue", "up", "down", "left", "right")
+
+    def appuyer(self, o):
+        """Émule les boutons physiques du MiniMad (adresses du modèle TouchOSC officiel).
+        appuis : boutons tenus ensemble, dans l'ordre ; duree : temps d'appui en secondes."""
+        appuis = [b for b in o.get("appuis", []) if b in self.BOUTONS][:3]
+        if not appuis:
+            return
+        duree = max(0.05, min(5.0, float(o.get("duree", 0.15))))
+        for b in appuis:
+            self.envoyer_brut(f"/{b}_button", 1.0)
+            time.sleep(0.08)
+        time.sleep(duree)
+        for b in reversed(appuis):
+            self.envoyer_brut(f"/{b}_button", 0.0)
+            time.sleep(0.05)
+        noms = {"red": "Rouge", "yellow": "Jaune", "blue": "Bleu", "up": "Haut", "down": "Bas",
+                "left": "Gauche", "right": "Droite"}
+        with self.verrou:
+            self.noter("Bouton MiniMad : " + " + ".join(noms[b] for b in appuis) + (" (long)" if duree >= 1 else "") + ".")
 
     def regler_heure(self, horodatage):
         texte = datetime.fromtimestamp(horodatage).strftime("%d/%m/%Y %H:%M:%S")

@@ -65,6 +65,12 @@ class TestPlanning(unittest.TestCase):
         with self.assertRaises(commun.ErreurReglages):
             reglages(plage(mode_lecture=7))
 
+    def test_mode_liste_compte_toute_la_liste(self):
+        r = reglages(plage(boucles=2, mode_lecture=1), sequences=[
+            {"index": 0, "nom": "A", "duree": 100}, {"index": 1, "nom": "B", "duree": 50}])
+        f = planning.fenetres_du_jour(r, date(2026, 11, 30))[0]
+        self.assertEqual((f["fin"] - f["debut"]).total_seconds(), 300)
+
 
 class TestOSC(unittest.TestCase):
     def test_aller_retour(self):
@@ -128,6 +134,11 @@ class TestMoteur(unittest.TestCase):
         self.assertIn(("/media_index", [2]), msgs)
         self.assertFalse(any(a == "/master_luminosity" for a, _ in msgs))
 
+    def test_boutons(self):
+        self.m.appuyer({"appuis": ["yellow", "red"], "duree": 0.1})
+        self.assertEqual(self.recus(), [("/yellow_button", [1.0]), ("/red_button", [1.0]),
+                                        ("/red_button", [0.0]), ("/yellow_button", [0.0])])
+
     def test_play_apres_stop(self):
         self.m.ordre({"action": "play", "sequence": 1})
         self.m.ordre({"action": "stop"})
@@ -154,14 +165,10 @@ class TestMoteur(unittest.TestCase):
         self.assertIn(("/media_index", [1]), self.recus())
 
     def test_mode_boucle_seul(self):
-        r = commun.lire_reglages()
-        r["modes_lecture"] = [{"index": 3, "nom": "Boucle", "boucle_seul": True}]
-        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
-        self.m.recharger_si_modifie()
-        self.ecrire_plage(boucles=500, mode_lecture=3)
+        self.ecrire_plage(boucles=500, mode_lecture=0)
         self.tourner(2.5)
         adresses = [a for a, _ in self.recus()]
-        self.assertIn("/playback_mode/3", adresses)
+        self.assertIn("/playback_mode/0", adresses)
         self.assertEqual(adresses.count("/replay"), 1)  # le MiniMad boucle seul ensuite
         self.assertGreaterEqual(self.m.plage_en_cours["jouees"] - 1, 2 - 1)
 

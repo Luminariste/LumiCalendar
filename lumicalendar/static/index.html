@@ -3,244 +3,411 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111418">
+<meta name="theme-color" content="#101418">
 <title>LumiCalendar</title>
 <style>
-:root{color-scheme:dark;--fond:#111418;--carte:#1b2027;--bord:#2b323c;--texte:#e9edf2;--doux:#9aa5b1;--accent:#f2b84b;--vert:#3ecf8e;--rouge:#ff6b6b;--bleu:#5aa9ff;--rayon:14px}
+/* Mise en page : une colonne sur téléphone (onglets en bas, au pouce), deux colonnes sur ordinateur.
+   Couleurs en jetons : thème sombre pour la nuit sur site, clair pour le plein jour, choisi par le système ou dans Réglages. */
+:root{
+  --fond:#f3f4f1;--carte:#ffffff;--carte2:#f7f7f4;--bord:#d9dcd6;--texte:#16191c;--doux:#5b636b;
+  --accent:#c98a0b;--accent-texte:#1b1200;--accent-doux:#fbefd2;
+  --vert:#1f9d63;--rouge:#c8373a;--rouge-doux:#fbe4e4;--bleu:#2f6fd0;--jaune:#c98a0b;
+  --champ:#ffffff;--ombre:0 1px 2px rgba(20,24,28,.06);
+  --police:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --rayon:14px;color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --fond:#101418;--carte:#1a1f25;--carte2:#151a1f;--bord:#2c333b;--texte:#eef1f4;--doux:#9aa4ae;
+  --accent:#f2b84b;--accent-texte:#1b1200;--accent-doux:#3a2f17;
+  --vert:#3ecf8e;--rouge:#ff6b6b;--rouge-doux:#3a1f22;--bleu:#6aa8ff;--jaune:#f2b84b;
+  --champ:#0d1115;--ombre:none;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --fond:#101418;--carte:#1a1f25;--carte2:#151a1f;--bord:#2c333b;--texte:#eef1f4;--doux:#9aa4ae;
+  --accent:#f2b84b;--accent-texte:#1b1200;--accent-doux:#3a2f17;
+  --vert:#3ecf8e;--rouge:#ff6b6b;--rouge-doux:#3a1f22;--bleu:#6aa8ff;--jaune:#f2b84b;
+  --champ:#0d1115;--ombre:none;color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--fond);border-bottom:1px solid var(--bord);padding:10px 16px 0}
-header h1{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-header h1 small{color:var(--doux);font-weight:400;font-size:13px}
-nav{display:flex;gap:4px;overflow-x:auto}
-nav button{flex:1;background:none;border:0;color:var(--doux);padding:10px 6px;font-size:14px;border-bottom:3px solid transparent;white-space:nowrap}
-nav button.actif{color:var(--texte);border-color:var(--accent)}
-main{max-width:720px;margin:0 auto;padding:14px 16px 110px}
+html,body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.45 var(--police);-webkit-text-size-adjust:100%}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.num{font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;z-index:5;background:var(--fond);border-bottom:1px solid var(--bord);
+  padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+.entete{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:16px}
+.entete h1{font-size:17px;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entete .horloge{font-size:15px;color:var(--doux);font-variant-numeric:tabular-nums}
+.pastille-etat{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--carte);border:1px solid var(--bord)}
+nav.onglets{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;background:var(--carte);border-top:1px solid var(--bord);
+  padding:4px max(8px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+nav.onglets button{flex:1;background:none;border:0;color:var(--doux);padding:8px 2px 6px;font:600 12px var(--police);display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:10px;min-height:56px}
+nav.onglets button svg{width:24px;height:24px}
+nav.onglets button.actif{color:var(--texte);background:var(--accent-doux)}
+main{max-width:1120px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px))}
 section{display:none}section.actif{display:block}
-.carte{background:var(--carte);border:1px solid var(--bord);border-radius:var(--rayon);padding:14px;margin-bottom:12px}
-h2{font-size:15px;margin:0 0 10px;color:var(--doux);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.mode{font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px}
+.grille{display:grid;gap:12px;align-items:start}
+.colonne{display:grid;gap:12px;min-width:0}
+.carte{background:var(--carte);border:1px solid var(--bord);border-radius:var(--rayon);padding:16px;box-shadow:var(--ombre);min-width:0}
+.carte.secondaire{background:var(--carte2);box-shadow:none}
+h2{font-size:13px;margin:0 0 10px;color:var(--doux);font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+h3{font-size:16px;margin:16px 0 6px}
+.intro{color:var(--doux);font-size:15px;margin:0 0 12px;max-width:68ch}
+.mode{font-size:24px;font-weight:750;display:flex;align-items:center;gap:10px;line-height:1.2}
 .pastille{width:12px;height:12px;border-radius:50%;background:var(--doux);flex:none}
-.vert{background:var(--vert)}.rouge{background:var(--rouge)}.jaune{background:var(--accent)}.bleu{background:var(--bleu)}
+.vert{background:var(--vert)}.rouge{background:var(--rouge)}.jaune{background:var(--jaune)}.bleu{background:var(--bleu)}
 .doux{color:var(--doux);font-size:14px}
-.barre{height:8px;background:var(--bord);border-radius:4px;overflow:hidden;margin:10px 0 4px}
+.barre{height:10px;background:var(--bord);border-radius:5px;overflow:hidden;margin:12px 0 6px}
 .barre div{height:100%;background:var(--accent);width:0;transition:width .5s linear}
+.compte{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.compte div{background:var(--carte2);border:1px solid var(--bord);border-radius:10px;padding:8px 10px}
+.compte b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.compte span{font-size:12px;color:var(--doux)}
 .boutons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-button.b{appearance:none;border:1px solid var(--bord);background:#252c35;color:var(--texte);border-radius:12px;padding:12px 14px;font-size:16px;font-weight:600;min-height:48px;flex:1 1 auto}
+button.b{appearance:none;border:1px solid var(--bord);background:var(--carte2);color:var(--texte);border-radius:12px;padding:12px 14px;font:600 16px var(--police);min-height:48px;flex:1 1 auto;cursor:pointer}
 button.b:active{transform:scale(.98)}
-button.principal{background:var(--accent);border-color:var(--accent);color:#1a1300}
-button.danger{background:#3a1f22;border-color:#6b2f34;color:#ffd5d5}
-button.petit{min-height:36px;padding:6px 10px;font-size:14px;flex:0 0 auto}
-.ligne{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--bord)}
-.ligne:first-of-type{border-top:0}
-label{display:block;font-size:14px;color:var(--doux);margin:10px 0 4px}
-input,select,textarea{width:100%;background:#0d1014;color:var(--texte);border:1px solid var(--bord);border-radius:10px;padding:11px;font-size:16px;font-family:inherit}
-input[type=checkbox],input[type=radio]{width:22px;height:22px;vertical-align:middle;accent-color:var(--accent)}
-input[type=range]{padding:0;height:40px;accent-color:var(--accent);background:none;border:0}
-.grille2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.jours{display:flex;gap:6px}
-.jours label{flex:1;margin:0;text-align:center;border:1px solid var(--bord);border-radius:10px;padding:10px 0;color:var(--texte);font-weight:600}
-.jours input{display:none}
-.jours label:has(input:checked){background:var(--accent);color:#1a1300;border-color:var(--accent)}
-.plage{cursor:pointer}
-.plage .titre{font-weight:700;font-size:17px}
-.inactive{opacity:.5}
-.choix label{display:flex;gap:10px;align-items:flex-start;color:var(--texte);border:1px solid var(--bord);border-radius:10px;padding:10px;margin:6px 0}
-.choix small{display:block;color:var(--doux)}
-.journal{font-size:13px;max-height:320px;overflow:auto}
-.journal div{padding:5px 0;border-top:1px solid var(--bord)}
-.journal .alerte{color:#ffb0b0}
-.avert{background:#3a2d12;border:1px solid #6b5420;color:#ffe2a8;border-radius:10px;padding:10px;font-size:14px;margin:10px 0}
-.barre-enr{position:fixed;left:0;right:0;bottom:0;background:#20262e;border-top:1px solid var(--bord);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:none;gap:8px;z-index:9}
+button.b:focus-visible,nav.onglets button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+button.principal{background:var(--accent);border-color:var(--accent);color:var(--accent-texte)}
+button.danger{background:var(--rouge-doux);border-color:var(--rouge);color:var(--rouge)}
+button.petit{min-height:40px;padding:6px 12px;font-size:15px;flex:0 0 auto}
+.transport{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.transport button{min-height:68px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.transport svg{width:26px;height:26px}
+.ligne{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--bord)}
+.ligne:first-child{border-top:0}
+.ligne>span:last-child{text-align:right}
+label{display:block;font-size:14px;color:var(--doux);margin:12px 0 4px}
+label.case{display:flex;gap:10px;align-items:center;color:var(--texte);font-size:15px}
+input,select,textarea{width:100%;background:var(--champ);color:var(--texte);border:1px solid var(--bord);border-radius:10px;padding:11px 12px;font:16px var(--police)}
+input[type=checkbox],input[type=radio]{width:22px;height:22px;flex:none;accent-color:var(--accent);margin:0}
+input[type=range]{padding:0;height:44px;accent-color:var(--accent);background:none;border:0}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.deux>div{min-width:0}
+.jours{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.jours label{margin:0;text-align:center;border:1px solid var(--bord);border-radius:10px;padding:10px 0;color:var(--texte);font-weight:700;cursor:pointer}
+.jours input{position:absolute;opacity:0;pointer-events:none}
+.jours label:has(input:checked){background:var(--accent);color:var(--accent-texte);border-color:var(--accent)}
+.liste-plages{display:grid;gap:10px}
+.plage{cursor:pointer;display:grid;gap:4px}
+.plage .titre{font-weight:750;font-size:17px;display:flex;justify-content:space-between;gap:8px}
+.plage .horaire{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.etiquette{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--carte2);border:1px solid var(--bord);color:var(--doux);white-space:nowrap}
+.inactive{opacity:.55}
+.journal{font-size:13px;max-height:340px;overflow:auto}
+.journal div{padding:6px 0;border-top:1px solid var(--bord)}
+.journal div:first-child{border-top:0}
+.journal .alerte{color:var(--rouge)}
+.avert{background:var(--accent-doux);border:1px solid var(--accent);border-radius:10px;padding:10px 12px;font-size:14px;margin:12px 0 0}
+.barre-enr{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));background:var(--carte);border-top:1px solid var(--bord);
+  padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));display:none;gap:8px;z-index:9;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
 .barre-enr.visible{display:flex}
-.modale{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.barre-enr span{flex:1;align-self:center;font-size:14px;color:var(--doux)}
+.modale{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:20}
 .modale.visible{display:flex}
-.modale .carte{width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;margin:0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
-.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#2b323c;color:var(--texte);padding:10px 16px;border-radius:12px;z-index:30;display:none;max-width:90vw}
-.toast.visible{display:block}.toast.erreur{background:#6b2f34}
-.niveau{font-size:28px;font-weight:700;text-align:center}
-.transport{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
-.transport button{min-height:64px;font-size:18px}
-.fin-prevue{background:#0d1014;border:1px solid var(--bord);border-radius:10px;padding:10px;margin-top:10px;font-size:15px}
-.fin-prevue b{color:var(--accent)}
-.compteur{display:flex;gap:6px;align-items:center}.compteur input{text-align:center}.compteur button{flex:0 0 52px}
-.bandeau-demo{background:var(--bleu);color:#041427;text-align:center;font-size:13px;padding:6px 16px;font-weight:600}
-code{background:#0d1014;padding:1px 5px;border-radius:5px}
-@media (min-width:700px){.modale{align-items:center}.modale .carte{border-radius:18px}}
+.modale .carte{width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--texte);color:var(--fond);padding:10px 16px;border-radius:12px;z-index:30;display:none;max-width:90vw;font-weight:600}
+.toast.visible{display:block}.toast.erreur{background:var(--rouge);color:#fff}
+.niveau{font-size:30px;font-weight:750;text-align:center;font-variant-numeric:tabular-nums}
+.fin-prevue{background:var(--carte2);border:1px solid var(--bord);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:15px}
+.fin-prevue b{color:var(--texte);font-size:18px}
+.compteur{display:grid;grid-template-columns:56px 1fr 56px;gap:6px}
+.compteur input{text-align:center;font-size:20px;font-weight:700}
+.bandeau-demo{background:var(--bleu);color:#fff;text-align:center;font-size:13px;padding:6px 16px;font-weight:600}
+code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;border-radius:5px;font-size:13px}
+.tableau{overflow-x:auto}
+/* Émulation du boîtier MiniMad */
+.boitier{max-width:340px;margin:8px auto 0;background:#1d2126;border-radius:22px;padding:22px 18px 26px;box-shadow:inset 0 0 0 2px #2c3239}
+.boitier .haut{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:26px}
+.boitier .croix{display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(3,72px);gap:8px;justify-content:center}
+.bp{border:0;border-radius:14px;min-height:64px;font:700 13px var(--police);color:#fff;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 4px 0 rgba(0,0,0,.45)}
+.bp.appuye{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.45);filter:brightness(1.35)}
+.bp.red{background:#b3282d}.bp.yellow{background:#b38f16;color:#1b1200}.bp.blue{background:#1d6b8f}
+.bp.gris{background:#3b424a}
+.bp.up{grid-column:2;grid-row:1}.bp.left{grid-column:1;grid-row:2}.bp.right{grid-column:3;grid-row:2}.bp.down{grid-column:2;grid-row:3}
+.raccourcis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+.raccourcis button{min-height:64px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.raccourcis small{font-weight:400;color:var(--doux);font-size:13px}
+.aide-boutons{width:100%;border-collapse:collapse;font-size:14px}
+.aide-boutons td{padding:7px 4px;border-top:1px solid var(--bord);vertical-align:top}
+.aide-boutons td:first-child{font-weight:700;white-space:nowrap;padding-right:12px}
+@media (min-width:900px){
+  body{padding-bottom:24px}
+  nav.onglets{position:static;background:none;border:0;padding:0;gap:4px;flex:0 0 auto}
+  nav.onglets button{flex-direction:row;font-size:14px;min-height:40px;padding:8px 14px;gap:8px}
+  nav.onglets button svg{width:18px;height:18px}
+  .entete h1{flex:0 1 auto}
+  .entete .espace{flex:1}
+  .grille.etat{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+  .grille.reglages{grid-template-columns:1fr 1fr}
+  .liste-plages{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .barre-enr{bottom:0}
+  .modale{align-items:center}.modale .carte{border-radius:18px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div id="bandeauDemo" class="bandeau-demo" hidden>Démonstration : MiniMad simulé dans ton navigateur, rien n'est envoyé.</div>
 <header>
-  <h1><span id="nomInstallation">LumiCalendar</span><small id="horloge">--:--</small></h1>
-  <nav>
-    <button data-onglet="etat" class="actif">État</button>
-    <button data-onglet="planning">Planning</button>
-    <button data-onglet="sequences">Séquences</button>
-    <button data-onglet="reglages">Réglages</button>
-  </nav>
+  <div class="entete">
+    <h1 id="nomInstallation">LumiCalendar</h1>
+    <span class="espace"></span>
+    <nav class="onglets" aria-label="Pages">
+      <button data-onglet="etat" class="actif"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/></svg>État</button>
+      <button data-onglet="planning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Planning</button>
+      <button data-onglet="sequences"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Séquences</button>
+      <button data-onglet="boutons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="15" width="6" height="6" rx="1.5"/></svg>Boutons</button>
+      <button data-onglet="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Réglages</button>
+    </nav>
+    <span class="horloge num" id="horloge">--:--</span>
+  </div>
 </header>
 <main>
 <!-- ÉTAT -->
 <section id="etat" class="actif">
-  <div class="carte">
-    <div class="mode"><span class="pastille" id="pastilleMode"></span><span id="texteMode">Connexion…</span></div>
-    <div id="detailMode" class="doux"></div>
-    <div id="blocBoucle" hidden>
-      <div class="barre"><div id="progression"></div></div>
-      <div class="doux" id="texteBoucle"></div>
+  <div class="grille etat">
+    <div class="colonne">
+      <div class="carte">
+        <div class="mode"><span class="pastille" id="pastilleMode"></span><span id="texteMode">Connexion…</span></div>
+        <div id="detailMode" class="doux" style="margin-top:4px"></div>
+        <div id="blocBoucle" hidden>
+          <div class="barre"><div id="progression"></div></div>
+          <div class="doux num" id="texteBoucle"></div>
+        </div>
+        <div class="compte" id="blocCompte" hidden>
+          <div><b id="cBoucle">–</b><span>boucle en cours</span></div>
+          <div><b id="cRestantes">–</b><span>restantes après</span></div>
+          <div><b id="cFin">–</b><span>fin prévue</span></div>
+        </div>
+        <div class="boutons" id="blocReprendre" hidden><button class="b" id="btReprendre">Reprendre le planning</button></div>
+      </div>
+      <div class="carte">
+        <h2>Commande</h2>
+        <label for="cSequence" style="margin-top:0">Séquence</label>
+        <select id="cSequence"></select>
+        <div class="transport">
+          <button class="b principal" id="btPlay"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Play</button>
+          <button class="b" id="btPause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>Pause</button>
+          <button class="b danger" id="btStop"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg>Stop</button>
+        </div>
+        <div class="doux" style="margin-top:8px">Play joue en boucle jusqu'au Stop, avant le planning. Stop revient au début de la séquence (noir) et met en pause.</div>
+        <label for="cVolume">Volume</label>
+        <div class="niveau" id="cVolumeTexte">–</div>
+        <input type="range" id="cVolume" min="0" max="100" step="1" aria-label="Volume">
+        <div class="boutons" style="margin-top:0">
+          <button class="b petit" data-pas="-5">−5</button><button class="b petit" data-pas="-1">−1</button>
+          <button class="b petit" data-pas="1">+1</button><button class="b petit" data-pas="5">+5</button>
+          <button class="b" id="btEnrVol">Garder pour cette séquence</button>
+        </div>
+        <div class="doux" style="margin-top:8px">Le volume part quand tu lâches le curseur. Chaque envoi écrit sur la carte SD du MiniMad : règle par petites touches.</div>
+      </div>
     </div>
-    <div id="blocRestantes" class="fin-prevue" hidden></div>
-    <div class="boutons" id="blocReprendre" hidden><button class="b" id="btReprendre">Reprendre le planning</button></div>
-  </div>
-  <div class="carte">
-    <h2>Commande</h2>
-    <label for="cSequence">Séquence</label>
-    <select id="cSequence"></select>
-    <div class="transport">
-      <button class="b principal" id="btPlay">▶ Play</button>
-      <button class="b" id="btPause">❚❚ Pause</button>
-      <button class="b danger" id="btStop">■ Stop</button>
+    <div class="colonne">
+      <div class="carte"><h2>Prochain départ</h2><div id="prochain">–</div></div>
+      <div class="carte"><h2>Appareils</h2><div id="appareils" class="doux">–</div>
+        <div id="avertHeure" class="avert" hidden>L'heure du Raspberry est décalée par rapport à ce téléphone. Corrige-la dans Réglages.</div></div>
+      <div class="carte"><h2>Journal</h2><div class="journal" id="journal"></div></div>
     </div>
-    <div class="doux" style="margin-top:8px">Play lance la séquence en boucle jusqu'au Stop, avant le planning. Stop revient au début de la séquence (noir) et met en pause : le Play suivant repart proprement.</div>
-    <label for="cVolume">Volume</label>
-    <div class="niveau" id="cVolumeTexte">pas encore envoyé</div>
-    <input type="range" id="cVolume" min="0" max="100" step="1">
-    <div class="boutons" style="margin-top:0">
-      <button class="b petit" data-pas="-5">−5</button><button class="b petit" data-pas="-1">−1</button>
-      <button class="b petit" data-pas="1">+1</button><button class="b petit" data-pas="5">+5</button>
-      <button class="b" id="btEnrVol">Garder ce volume pour la séquence</button>
-    </div>
-    <div class="doux" style="margin-top:8px">Le volume part quand tu lâches le curseur. Chaque envoi écrit sur la carte SD du MiniMad : règle par petites touches.</div>
   </div>
-  <div class="carte"><h2>Prochain départ</h2><div id="prochain" class="doux">–</div></div>
-  <div class="carte"><h2>Appareils</h2><div id="appareils" class="doux">–</div></div>
-  <div class="carte">
-    <h2>Retour du MiniMad</h2>
-    <div class="doux">Comme le bouton SYNC de TouchOSC : demande au MiniMad ce qu'il joue, son volume et sa luminosité.</div>
-    <div id="retour" class="doux" style="margin-top:8px"></div>
-    <div class="boutons"><button class="b" id="btSync">Demander l'état (SYNC)</button></div>
-  </div>
-  <div class="carte">
-    <h2>Heure et Raspberry</h2>
-    <div class="ligne"><span>Heure du Raspberry</span><b id="heurePi">–</b></div>
-    <div class="ligne"><span>Heure de ce téléphone</span><b id="heureTel">–</b></div>
-    <div id="avertHeure" class="avert" hidden>L'heure du Raspberry est décalée. Le planning suit l'heure du Raspberry.</div>
-    <div class="ligne"><span>Température</span><b id="temperature">–</b></div>
-    <div class="ligne"><span>Alimentation</span><b id="alim">–</b></div>
-    <div class="boutons"><button class="b" id="btHeure">Régler l'heure depuis ce téléphone</button></div>
-  </div>
-  <div class="carte"><h2>Journal</h2><div class="journal" id="journal"></div></div>
 </section>
 
 <!-- PLANNING -->
 <section id="planning">
-  <div class="doux" style="margin-bottom:10px">Une plage dit quand commencer et combien de boucles jouer. La fin est calculée. Après la dernière boucle, le MiniMad est mis en Stop (noir). Une plage datée (inauguration, jour férié) remplace les plages de la semaine ce jour-là.</div>
-  <div id="listePlages"></div>
+  <p class="intro">Une plage dit quand commencer et combien de boucles jouer. La fin est calculée. Après la dernière boucle, le MiniMad passe en Stop (noir). Une plage datée (inauguration, jour férié) remplace les plages de la semaine ce jour-là.</p>
+  <div class="liste-plages" id="listePlages"></div>
   <div class="boutons">
-    <button class="b" id="btAjoutPlage">+ Plage de la semaine</button>
+    <button class="b principal" id="btAjoutPlage">+ Plage de la semaine</button>
     <button class="b" id="btAjoutDate">+ Date précise</button>
   </div>
 </section>
 
 <!-- SÉQUENCES -->
 <section id="sequences">
-  <div class="carte">
-    <h2>Séquences du MiniMad</h2>
-    <div class="doux">L'index est la place de la séquence dans l'export MadMapper (la première vaut 0). La durée sert à compter les boucles et calculer la fin : mesure-la une fois, à la seconde près. Le volume est envoyé au lancement de la séquence ; laisse vide pour ne pas y toucher.</div>
-    <div id="listeSequences"></div>
-    <div class="boutons"><button class="b" id="btAjoutSeq">+ Séquence</button></div>
+  <div class="grille reglages">
+    <div class="carte">
+      <h2>Export MadMapper</h2>
+      <label for="sqModeExport" style="margin-top:0">Mode de lecture choisi à l'export</label>
+      <select id="sqModeExport"></select>
+      <div class="doux" style="margin-top:8px">C'est le mode du MiniMad quand une plage ne le change pas. Décoche « Start with last played media » à l'export : au démarrage, le MiniMad doit partir de la première séquence.</div>
+      <h3>Les 5 modes du MiniMad</h3>
+      <div class="tableau"><table class="aide-boutons" id="tableModes"></table></div>
+      <div class="doux" style="margin-top:8px">Numéros = ordre de la liste « Playback mode » de MadMapper, à partir de 0. Une plage peut changer de mode à son début (<code>/playback_mode/N</code>) : c'est une écriture sur la carte SD du MiniMad, faite seulement si le mode change.</div>
+    </div>
+    <div class="carte">
+      <h2>Séquences exportées</h2>
+      <p class="intro" style="font-size:14px">Dans l'ordre de l'export (la première vaut 0). La durée sert à compter les boucles et calculer la fin : mesure-la à la seconde près. Le volume part au lancement ; laisse vide pour ne pas y toucher.</p>
+      <div id="listeSequences" style="display:grid;gap:10px"></div>
+      <div class="boutons"><button class="b" id="btAjoutSeq">+ Séquence</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- BOUTONS -->
+<section id="boutons">
+  <div class="grille reglages">
+    <div class="carte">
+      <h2>Boutons du MiniMad</h2>
+      <p class="intro" style="font-size:14px">Les 7 boutons du boîtier, à distance. Appui court en touchant ; garde le doigt pour un appui long. Pour une combinaison, utilise les raccourcis.</p>
+      <div class="boitier" id="boitier">
+        <div class="haut">
+          <button class="bp red" data-bp="red">Rouge</button>
+          <button class="bp yellow" data-bp="yellow">Jaune</button>
+          <button class="bp blue" data-bp="blue">Bleu</button>
+        </div>
+        <div class="croix">
+          <button class="bp gris up" data-bp="up" aria-label="Haut">▲</button>
+          <button class="bp gris left" data-bp="left" aria-label="Gauche">◀</button>
+          <button class="bp gris right" data-bp="right" aria-label="Droite">▶</button>
+          <button class="bp gris down" data-bp="down" aria-label="Bas">▼</button>
+        </div>
+      </div>
+      <div class="raccourcis">
+        <button class="b" data-combo="yellow,red" data-duree="0.2">Blackout<small>Jaune + Rouge, bascule</small></button>
+        <button class="b" data-combo="yellow,up" data-duree="0.2">Luminosité +<small>Jaune + Haut</small></button>
+        <button class="b" data-combo="yellow,down" data-duree="0.2">Luminosité −<small>Jaune + Bas</small></button>
+        <button class="b" data-combo="down" data-duree="1.5">Recommencer<small>Bas, appui long</small></button>
+        <button class="b danger" data-combo="red,blue" data-duree="3" data-confirmer="Éteindre le MiniMad (Rouge + Bleu maintenus) ?">Éteindre<small>Rouge + Bleu maintenus</small></button>
+      </div>
+      <div class="avert">À utiliser pour dépanner. Le planning ne sait pas ce que ces boutons ont changé : après un Haut (mode de lecture) ou une luminosité, pense à revenir à l'état voulu.</div>
+    </div>
+    <div class="carte">
+      <h2>Ce que fait chaque bouton (MiniMad Light)</h2>
+      <div class="tableau"><table class="aide-boutons">
+        <tr><td>Bas</td><td>Pause. Appui long : recommence la séquence. En mode « une fois », relance la séquence finie.</td></tr>
+        <tr><td>Gauche / Droite</td><td>Séquence précédente / suivante</td></tr>
+        <tr><td>Haut</td><td>Change de mode de lecture (passe au suivant)</td></tr>
+        <tr><td>Jaune + Rouge</td><td>Blackout (marche / arrêt)</td></tr>
+        <tr><td>Jaune + Haut / Bas</td><td>Luminosité plus / moins</td></tr>
+        <tr><td>Rouge + Bleu</td><td>Maintenus : extinction du MiniMad</td></tr>
+      </table></div>
+      <div class="doux" style="margin-top:8px">D'après le guide MiniMad (garageCube). Adresses OSC tirées du modèle TouchOSC officiel : <code>/red_button</code>, <code>/up_button</code>… (1 appuyé, 0 relâché).</div>
+    </div>
   </div>
 </section>
 
 <!-- RÉGLAGES -->
 <section id="reglages">
-  <div class="carte">
-    <h2>Installation</h2>
-    <label for="rgNom">Nom de l'œuvre</label><input id="rgNom">
-    <label>MiniMad (adresse IP)</label><div id="listeMinimads"></div>
-    <button class="b petit" id="btAjoutMinimad">+ MiniMad</button>
-    <label>PixLite surveillées (adresse IP)</label><div id="listePixlites"></div>
-    <button class="b petit" id="btAjoutPixlite">+ PixLite</button>
-  </div>
-  <div class="carte">
-    <h2>Modes de lecture du MiniMad</h2>
-    <div class="doux">Ceux que tu peux choisir dans chaque plage. Le numéro est la place du mode dans la liste « Playback mode » de la fenêtre d'export MadMapper, en comptant à partir de 0. Coche « boucle seul » si le MiniMad enchaîne les boucles lui-même : LumiCalendar ne fait alors que compter et mettre en Stop à la fin.</div>
-    <div id="listeModes"></div>
-    <button class="b petit" id="btAjoutMode">+ Mode</button>
-  </div>
-  <div class="carte">
-    <h2>Lecture</h2>
-    <label for="rgAttente">Attente au démarrage du MiniMad (s)</label><input id="rgAttente" type="number" min="0" inputmode="numeric">
-    <label><input type="checkbox" id="rgVolume"> Envoyer le volume de chaque séquence à son lancement</label>
-    <label><input type="checkbox" id="rgCharger"> Recharger la séquence à chaque boucle (si /replay seul ne suffit pas)</label>
-    <details><summary class="doux" style="margin-top:12px">Avancé : messages OSC envoyés</summary>
-      <label for="rgCommandes">Modifiable après les tests sur le MiniMad. {index} et {valeur} sont remplacés.</label>
-      <textarea id="rgCommandes" rows="12" spellcheck="false" style="font-family:monospace;font-size:13px"></textarea>
-      <div class="grille2"><div><label for="rgPort">Port OSC</label><input id="rgPort" type="number" inputmode="numeric"></div>
-      <div><label for="rgSsh">Utilisateur SSH MiniMad</label><input id="rgSsh"></div></div>
-    </details>
-  </div>
-  <div class="carte">
-    <h2>Mise à jour sans internet</h2>
-    <div class="doux">Sur ton téléphone (en 4G), télécharge le fichier .zip de la nouvelle version depuis GitHub, puis choisis-le ici. Le Raspberry l'installe et redémarre l'interface. Le planning est conservé.</div>
-    <label for="fichierMaj">Fichier .zip</label><input type="file" id="fichierMaj" accept=".zip,application/zip">
-    <div class="boutons"><button class="b" id="btMaj">Installer la mise à jour</button></div>
-    <div class="doux" id="resultatMaj"></div>
-  </div>
-  <div class="carte">
-    <h2>Maintenance</h2>
-    <div class="boutons">
-      <button class="b" id="btRebootMinimad">Redémarrer le MiniMad</button>
-      <button class="b danger" id="btEteindre">Éteindre l'installation</button>
+  <div class="grille reglages">
+    <div class="colonne">
+      <div class="carte">
+        <h2>Connexion au MiniMad</h2>
+        <label for="rgNom" style="margin-top:0">Nom de l'œuvre</label><input id="rgNom">
+        <label>MiniMad (nom et adresse IP)</label><div id="listeMinimads"></div>
+        <button class="b petit" id="btAjoutMinimad">+ MiniMad</button>
+        <div class="deux">
+          <div><label for="rgPort">Port OSC du MiniMad</label><input id="rgPort" type="number" inputmode="numeric" class="num"></div>
+          <div><label for="rgPortRetour">Port de retour</label><input id="rgPortRetour" type="number" inputmode="numeric" class="num"></div>
+        </div>
+        <div class="deux">
+          <div><label for="rgAttente">Attente au démarrage (s)</label><input id="rgAttente" type="number" min="0" inputmode="numeric" class="num"></div>
+          <div><label for="rgSsh">Utilisateur SSH</label><input id="rgSsh" autocapitalize="off"></div>
+        </div>
+        <h3>Retour d'état</h3>
+        <div class="doux">Comme le bouton SYNC de TouchOSC : le MiniMad renvoie ce qu'il joue.</div>
+        <div id="retour" class="doux" style="margin-top:6px"></div>
+        <div class="boutons"><button class="b" id="btSync">Demander l'état (SYNC)</button></div>
+      </div>
+      <div class="carte">
+        <h2>PixLite surveillées</h2>
+        <div id="listePixlites"></div>
+        <button class="b petit" id="btAjoutPixlite">+ PixLite</button>
+      </div>
+      <div class="carte">
+        <h2>Lecture</h2>
+        <label class="case"><input type="checkbox" id="rgVolume"> Envoyer le volume de chaque séquence à son lancement</label>
+        <label class="case"><input type="checkbox" id="rgCharger"> Recharger la séquence à chaque boucle (si /replay seul ne suffit pas)</label>
+        <details><summary class="doux" style="margin-top:12px;cursor:pointer">Avancé : messages OSC envoyés</summary>
+          <label for="rgCommandes">{index} et {valeur} sont remplacés.</label>
+          <textarea id="rgCommandes" rows="12" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:13px"></textarea>
+        </details>
+      </div>
     </div>
-    <div class="doux" style="margin-top:8px">Éteindre : le MiniMad s'éteint proprement, puis le Raspberry. Attends que la LED verte du MiniMad clignote 6 fois avant de couper le courant.</div>
-    <div class="doux" style="margin-top:12px" id="version"></div>
+    <div class="colonne">
+      <div class="carte">
+        <h2>Heure</h2>
+        <div class="ligne"><span>Heure du Raspberry</span><b class="num" id="heurePi">–</b></div>
+        <div class="ligne"><span>Heure de cet appareil</span><b class="num" id="heureTel">–</b></div>
+        <div class="boutons"><button class="b" id="btHeure">Régler le Raspberry sur cette heure</button></div>
+        <div class="doux" style="margin-top:8px">Le module RTC garde l'heure pendant les coupures. Le planning suit l'heure du Raspberry.</div>
+      </div>
+      <div class="carte">
+        <h2>Raspberry</h2>
+        <div class="ligne"><span>Température</span><b class="num" id="temperature">–</b></div>
+        <div class="ligne"><span>Alimentation</span><b id="alim">–</b></div>
+        <div class="ligne"><span>Version</span><b id="version">–</b></div>
+      </div>
+      <div class="carte">
+        <h2>Affichage</h2>
+        <label for="rgTheme" style="margin-top:0">Thème de cet appareil</label>
+        <select id="rgTheme"><option value="">Automatique</option><option value="light">Clair (plein jour)</option><option value="dark">Sombre (nuit)</option></select>
+      </div>
+      <div class="carte">
+        <h2>Mise à jour sans internet</h2>
+        <div class="doux">Sur ton téléphone (en 4G), télécharge le .zip de la nouvelle version depuis GitHub, puis choisis-le ici. Le planning est conservé.</div>
+        <label for="fichierMaj">Fichier .zip</label><input type="file" id="fichierMaj" accept=".zip,application/zip">
+        <div class="boutons"><button class="b" id="btMaj">Installer la mise à jour</button></div>
+        <div class="doux" id="resultatMaj"></div>
+      </div>
+      <div class="carte">
+        <h2>Maintenance</h2>
+        <div class="boutons">
+          <button class="b" id="btRebootMinimad">Redémarrer le MiniMad</button>
+          <button class="b danger" id="btEteindre">Éteindre l'installation</button>
+        </div>
+        <div class="doux" style="margin-top:8px">Éteindre : le MiniMad s'éteint proprement, puis le Raspberry. Attends que la LED verte du MiniMad clignote 6 fois avant de couper le courant.</div>
+      </div>
+    </div>
   </div>
 </section>
 </main>
 
 <div class="barre-enr" id="barreEnr">
-  <button class="b" id="btAnnuler">Annuler</button>
-  <button class="b principal" id="btEnregistrer">Enregistrer</button>
+  <span>Modifications non enregistrées</span>
+  <button class="b petit" id="btAnnuler">Annuler</button>
+  <button class="b principal petit" id="btEnregistrer">Enregistrer</button>
 </div>
 
-<div class="modale" id="modalePlage"><div class="carte">
+<div class="modale" id="modalePlage" role="dialog" aria-modal="true" aria-labelledby="pTitre"><div class="carte">
   <h2 id="pTitre">Plage</h2>
-  <label for="pNom">Nom</label><input id="pNom" placeholder="Soirée">
+  <label for="pNom" style="margin-top:0">Nom</label><input id="pNom" placeholder="Soirée">
   <div id="pBlocJours"><label>Jours</label><div class="jours" id="pJours"></div></div>
   <div id="pBlocDate"><label for="pDate">Date</label><input id="pDate" type="date">
-    <label><input type="checkbox" id="pEteint"> Éteint toute la journée (jour férié, travaux)</label></div>
+    <label class="case" style="margin-top:10px"><input type="checkbox" id="pEteint"> Éteint toute la journée (jour férié, travaux)</label></div>
   <div id="pBlocLecture">
-    <label for="pSequence">Séquence</label><select id="pSequence"></select>
-    <div class="grille2">
-      <div><label for="pDebut">Début</label><input id="pDebut" type="time"></div>
-      <div><label for="pPause">Pause entre boucles (s)</label><input id="pPause" type="number" min="0" step="0.1" inputmode="decimal"></div>
+    <label for="pMode">Mode de lecture du MiniMad</label><select id="pMode"></select>
+    <label for="pSequence" id="pSeqLabel">Séquence</label><select id="pSequence"></select>
+    <div class="deux">
+      <div><label for="pDebut">Début</label><input id="pDebut" type="time" class="num"></div>
+      <div><label for="pPause">Pause entre boucles (s)</label><input id="pPause" type="number" min="0" step="0.1" inputmode="decimal" class="num"></div>
     </div>
     <label for="pBoucles">Nombre de boucles</label>
-    <div class="compteur"><button class="b petit" id="pMoins">−</button><input id="pBoucles" type="number" min="1" inputmode="numeric"><button class="b petit" id="pPlus">+</button></div>
+    <div class="compteur"><button class="b petit" id="pMoins" aria-label="Une boucle de moins">−</button><input id="pBoucles" type="number" min="1" inputmode="numeric"><button class="b petit" id="pPlus" aria-label="Une boucle de plus">+</button></div>
     <div class="fin-prevue" id="pFinPrevue"></div>
-    <label for="pFinVoulue">Ou calculer les boucles depuis une heure de fin</label>
-    <input id="pFinVoulue" type="time">
-    <label for="pMode">Mode de lecture du MiniMad</label><select id="pMode"></select>
+    <label for="pFinVoulue">Ou : calculer les boucles pour finir avant</label>
+    <input id="pFinVoulue" type="time" class="num">
   </div>
-  <label><input type="checkbox" id="pActive"> Plage active</label>
+  <label class="case" style="margin-top:14px"><input type="checkbox" id="pActive"> Plage active</label>
   <div class="boutons">
     <button class="b danger petit" id="pSupprimer">Supprimer</button>
     <button class="b" data-fermer>Annuler</button><button class="b principal" id="pValider">OK</button>
   </div>
 </div></div>
 
-<div class="modale" id="modaleConfirmer"><div class="carte">
+<div class="modale" id="modaleConfirmer" role="dialog" aria-modal="true"><div class="carte">
   <div id="cTexte" style="font-size:17px;margin-bottom:6px"></div>
   <div class="boutons"><button class="b" id="cNon">Annuler</button><button class="b principal" id="cOui">Confirmer</button></div>
 </div></div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
+
 <script>
 "use strict";
 const JOURS = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+const MODES = {
+  0:{nom:"Séquence en boucle",madmapper:"Play media in loop",seul:true,liste:false,aide:"Le MiniMad répète la séquence tout seul. LumiCalendar compte les boucles et fait Stop à la fin."},
+  1:{nom:"Liste en boucle",madmapper:"Repeat media list",seul:true,liste:true,aide:"Toutes les séquences à la suite, en boucle. Une boucle = toute la liste."},
+  2:{nom:"Liste en boucle, ordre aléatoire",madmapper:"Repeat media list randomly",seul:true,liste:true,aide:"Comme la liste, dans le désordre. Une boucle = toute la liste."},
+  3:{nom:"Une fois puis noir",madmapper:"Play media once and blackout",seul:false,liste:false,aide:"Joue une fois et passe au noir. LumiCalendar relance chaque boucle."},
+  4:{nom:"Une fois puis image figée",madmapper:"Play media once and freeze",seul:false,liste:false,aide:"Joue une fois et garde la dernière image (noire si la séquence finit au noir). LumiCalendar relance chaque boucle."},
+};
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const api = window.LUMI_API || {
@@ -248,6 +415,10 @@ const api = window.LUMI_API || {
   async envoyer(methode,chemin,corps,brut){const r=await fetch(chemin,{method:methode,body:brut?corps:JSON.stringify(corps),headers:{"Content-Type":brut?"application/zip":"application/json"}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||("Erreur "+r.status));return j;}
 };
 if (window.LUMI_API) $("#bandeauDemo").hidden = false;
+function lireTheme(){try{return localStorage.getItem("lumi-theme")||"";}catch(e){return "";}}
+function appliquerTheme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;}
+appliquerTheme(lireTheme());$("#rgTheme").value=lireTheme();
+$("#rgTheme").onchange=e=>{try{localStorage.setItem("lumi-theme",e.target.value);}catch(x){}appliquerTheme(e.target.value);};
 
 let R = null, R0 = null, E = null, plageEditee = null, glisse = false;
 const h = t => String(t??"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -260,7 +431,7 @@ function jourTexte(iso){
   if(!iso)return "–";
   const d=dateLocale(iso), auj=E?dateLocale(E.maintenant):new Date();
   const diff=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(auj.getFullYear(),auj.getMonth(),auj.getDate()))/864e5);
-  const nom = diff===0?"aujourd'hui":diff===1?"demain":JOURS[(d.getDay()+6)%7].toLowerCase()+" "+d.getDate()+"/"+(d.getMonth()+1);
+  const nom = diff===0?"Aujourd'hui":diff===1?"Demain":JOURS[(d.getDay()+6)%7]+" "+d.getDate()+"/"+(d.getMonth()+1);
   return nom+" à "+hm(iso);
 }
 function toast(texte, erreur){const t=$("#toast");t.textContent=texte;t.className="toast visible"+(erreur?" erreur":"");clearTimeout(t._t);t._t=setTimeout(()=>t.className="toast",3500);}
@@ -269,25 +440,25 @@ function demander(texte){return new Promise(ok=>{$("#cTexte").textContent=texte;
 async function ordre(o, message){try{await api.envoyer("POST","/api/commande",o);if(message)toast(message);setTimeout(rafraichirEtat,300);}catch(e){toast(e.message,true);}}
 const seqDe = i => R?.sequences.find(s=>s.index===i);
 const seqNom = i => (seqDe(i)||{}).nom || ("Séquence "+i);
-const modeNom = i => i==null ? "mode inchangé" : ((R?.modes_lecture||[]).find(m=>m.index===i)||{nom:"mode "+i}).nom;
+const modeDe = p => MODES[p.mode_lecture ?? R?.mode_export ?? 3] || MODES[3];
+const dureeBoucle = p => modeDe(p).liste ? R.sequences.reduce((t,s)=>t+(+s.duree||0),0) : ((seqDe(p.sequence)||{}).duree||0);
 
 // ---------- onglets ----------
-$$("nav button").forEach(b=>b.onclick=()=>{$$("nav button").forEach(x=>x.classList.toggle("actif",x===b));$$("main section").forEach(s=>s.classList.toggle("actif",s.id===b.dataset.onglet));window.scrollTo(0,0);});
+function ouvrirOnglet(nom){$$("nav.onglets button").forEach(x=>x.classList.toggle("actif",x.dataset.onglet===nom));$$("main section").forEach(s=>s.classList.toggle("actif",s.id===nom));window.scrollTo(0,0);}
+$$("nav.onglets button").forEach(b=>b.onclick=()=>ouvrirOnglet(b.dataset.onglet));
 
 // ---------- état ----------
 async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); }catch(e){ E=null; } afficherEtat(); }
 function afficherEtat(){
   const tel=new Date();
-  $("#heureTel").textContent=tel.toLocaleTimeString("fr-FR");
+  $("#heureTel").textContent=tel.toLocaleTimeString("fr-FR")+" "+tel.toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"});
   if(!E){$("#texteMode").textContent="Raspberry injoignable";$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent="Vérifie que tu es sur le wifi de l'installation.";return;}
   if(!E.moteur_actif){$("#texteMode").textContent="Moteur arrêté";$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent="Il redémarre normalement seul en quelques secondes. Sinon : sudo systemctl restart lumi-moteur";return;}
   $("#horloge").textContent=E.maintenant.slice(11,16);
   $("#heurePi").textContent=E.maintenant.slice(11,19)+" "+E.maintenant.slice(8,10)+"/"+E.maintenant.slice(5,7);
   $("#avertHeure").hidden = Math.abs(E.horodatage - tel.getTime()/1000) < 90;
-  const modes={attente_minimad:["Démarrage","jaune"],pause:["En pause","jaune"],manuel:["Lecture manuelle","bleu"],suspendu:["Stop","rouge"],planning:["En lecture (planning)","vert"],repos:["Au repos",""]};
+  const modes={attente_minimad:["Démarrage","jaune"],pause:["En pause","jaune"],manuel:["Lecture manuelle","bleu"],suspendu:["Stop","rouge"],planning:["En lecture","vert"],repos:["Au repos",""]};
   let [texte,couleur]=modes[E.mode]||[E.mode,""];
-  if(E.mode==="planning"&&!(E.boucle&&E.boucle.en_cours))[texte,couleur]=["Plage en cours","vert"];
-  if(E.mode==="repos"&&E.stoppe)texte="Au repos (Stop)";
   $("#texteMode").textContent=texte;$("#pastilleMode").className="pastille "+couleur;
   let detail="";
   if(E.mode==="attente_minimad")detail=`Le MiniMad démarre, lecture dans ${E.pret_dans} s.`;
@@ -295,6 +466,7 @@ function afficherEtat(){
   else if(E.mode==="manuel")detail="En boucle jusqu'au Stop.";
   else if(E.mode==="suspendu")detail=`Plage suspendue jusqu'à ${hmTs(E.suspendu_jusqua)}. Play ou « Reprendre le planning » pour relancer.`;
   else if(E.fenetre)detail=`Plage « ${h(E.fenetre.nom||"")} » · ${h(seqNom(E.fenetre.sequence))}`;
+  else if(E.stoppe)detail="Le MiniMad attend en Stop, sur le noir.";
   $("#detailMode").innerHTML=detail;
   $("#blocReprendre").hidden=E.mode!=="suspendu";
   const b=E.boucle;
@@ -305,19 +477,20 @@ function afficherEtat(){
   } else $("#blocBoucle").hidden=true;
   const pc=E.plage_en_cours;
   if(E.mode==="planning"&&pc&&!pc.terminee&&E.fenetre){
-    const reste=E.boucles_restantes;
-    $("#blocRestantes").hidden=false;
-    $("#blocRestantes").innerHTML=`Boucle <b>${pc.jouees}</b> sur ${pc.boucles} · ${reste===0?"<b>dernière boucle</b>":`encore <b>${reste}</b> après celle-ci`} · fin prévue <b>${hm(E.fenetre.fin)}</b>`;
-  } else $("#blocRestantes").hidden=true;
-  $("#prochain").innerHTML=E.prochaine?`<b style="color:var(--texte)">${jourTexte(E.prochaine.debut)}</b> → ${hm(E.prochaine.fin)} · ${E.prochaine.boucles} boucles · ${h(E.prochaine.nom||"")}`:"Aucune plage dans les 14 prochains jours.";
-  $("#appareils").innerHTML=(E.appareils||[]).map(a=>`<div class="ligne"><span><span class="pastille ${a.joignable?"vert":"rouge"}" style="display:inline-block;margin-right:8px"></span>${h(a.nom)}</span><span class="doux">${h(a.ip)}</span></div>`).join("")||"Vérification en cours…";
+    $("#blocCompte").hidden=false;
+    $("#cBoucle").textContent=`${pc.jouees} / ${pc.boucles}`;
+    $("#cRestantes").textContent=E.boucles_restantes;
+    $("#cFin").textContent=hm(E.fenetre.fin);
+  } else $("#blocCompte").hidden=true;
+  $("#prochain").innerHTML=E.prochaine?`<div style="font-size:20px;font-weight:700">${jourTexte(E.prochaine.debut)}</div><div class="doux num">jusqu'à ${hm(E.prochaine.fin)} · ${E.prochaine.boucles} boucles · ${h(E.prochaine.nom||"")}</div>`:`<span class="doux">Aucune plage dans les 14 prochains jours.</span>`;
+  $("#appareils").innerHTML=(E.appareils||[]).map(a=>`<div class="ligne"><span style="color:var(--texte)"><span class="pastille ${a.joignable?"vert":"rouge"}" style="display:inline-block;margin-right:8px"></span>${h(a.nom)}</span><span class="num">${h(a.ip)}</span></div>`).join("")||"Vérification en cours…";
   const s=E.systeme||{};
   $("#temperature").textContent=s.temperature!=null?s.temperature+" °C":"–";
   $("#alim").textContent=s.alimentation==null?"–":s.alimentation==="0x0"?"OK":"Problème ("+s.alimentation+")";
-  $("#journal").innerHTML=(E.evenements||[]).slice().reverse().map(ev=>`<div class="${ev.alerte?"alerte":""}"><span class="doux">${ev.t.slice(8,10)}/${ev.t.slice(5,7)} ${ev.t.slice(11,19)}</span> ${h(ev.texte)}</div>`).join("");
+  $("#journal").innerHTML=(E.evenements||[]).slice().reverse().map(ev=>`<div class="${ev.alerte?"alerte":""}"><span class="doux num">${ev.t.slice(8,10)}/${ev.t.slice(5,7)} ${ev.t.slice(11,19)}</span> ${h(ev.texte)}</div>`).join("");
+  $("#version").textContent=`${E.version}${E.simulation?" · simulation":""}`;
   const ret=E.retour_minimad||[];
-  $("#retour").innerHTML=ret.length?ret.map(r=>`<div class="ligne"><span><code>${h(r.adresse)}</code></span><span>${h(r.valeurs.join(" "))} <span class="doux">${r.t.slice(11,19)}</span></span></div>`).join(""):"Rien reçu pour l'instant.";
-  $("#version").textContent=`LumiCalendar ${E.version}${E.simulation?" · simulation":""}`;
+  $("#retour").innerHTML=ret.length?ret.map(r=>`<div class="ligne"><span><code>${h(r.adresse)}</code></span><span class="num">${h(r.valeurs.join(" "))} <span class="doux">${r.t.slice(11,19)}</span></span></div>`).join(""):"Rien reçu pour l'instant.";
   if(!glisse&&E.niveaux&&E.niveaux.volume!=null){$("#cVolume").value=Math.round(E.niveaux.volume*100);$("#cVolumeTexte").textContent=pct(E.niveaux.volume);}
 }
 $("#btSync").onclick=()=>ordre({action:"etat_minimad"},"Demande envoyée");
@@ -330,37 +503,55 @@ $("#cVolume").addEventListener("change",()=>{glisse=false;ordre({action:"volume"
 $$("[data-pas]").forEach(b=>b.onclick=()=>{const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100});});
 $("#btEnrVol").onclick=async()=>{const s=seqDe(+$("#cSequence").value);if(!s)return;s.volume=$("#cVolume").value/100;afficherSequences();modifie();
   await enregistrer(`Volume ${$("#cVolume").value} % gardé pour « ${s.nom} ».`);};
-$("#btHeure").onclick=async()=>{if(await demander("Régler l'heure du Raspberry sur celle de ce téléphone ?"))ordre({action:"regler_heure",timestamp:Date.now()/1000},"Heure envoyée");};
+$("#btHeure").onclick=async()=>{if(await demander("Régler l'heure du Raspberry sur celle de cet appareil ?"))ordre({action:"regler_heure",timestamp:Date.now()/1000},"Heure envoyée");};
 $$("[data-fermer]").forEach(b=>b.onclick=()=>b.closest(".modale").classList.remove("visible"));
+
+// ---------- boutons physiques ----------
+$$("[data-bp]").forEach(bt=>{
+  let debut=0;
+  bt.addEventListener("pointerdown",e=>{e.preventDefault();debut=Date.now();bt.classList.add("appuye");try{bt.setPointerCapture(e.pointerId);}catch(x){}});
+  const fin=()=>{if(!debut)return;const d=(Date.now()-debut)/1000;debut=0;bt.classList.remove("appuye");
+    ordre({action:"boutons",appuis:[bt.dataset.bp],duree:Math.max(0.12,Math.min(5,d))},bt.textContent.trim()+(d>=1?" (long)":""));};
+  bt.addEventListener("pointerup",fin);bt.addEventListener("pointercancel",fin);
+  bt.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();ordre({action:"boutons",appuis:[bt.dataset.bp],duree:0.15},bt.textContent.trim());}});
+});
+$$("[data-combo]").forEach(b=>b.onclick=async()=>{
+  if(b.dataset.confirmer&&!await demander(b.dataset.confirmer))return;
+  ordre({action:"boutons",appuis:b.dataset.combo.split(","),duree:+b.dataset.duree},b.firstChild.textContent.trim());
+});
 
 // ---------- réglages : chargement, modification, enregistrement ----------
 async function chargerReglages(){R0=await api.get("/api/reglages");R=structuredClone(R0);afficherTout();}
 function modifie(){$("#barreEnr").classList.toggle("visible",JSON.stringify(R)!==JSON.stringify(R0));}
 function afficherTout(){afficherPlanning();afficherSequences();afficherReglages();modifie();$("#nomInstallation").textContent=R.nom_installation||"LumiCalendar";}
 async function enregistrer(message){
-  try{ if(!lireReglages())return; R0=await api.envoyer("PUT","/api/reglages",R);R=structuredClone(R0);afficherTout();toast(message||"Enregistré. Le moteur en tient compte tout de suite.");rafraichirEtat();}
+  try{ if(!lireReglages())return; R0=await api.envoyer("PUT","/api/reglages",R);R=structuredClone(R0);afficherTout();toast(message||"Enregistré");rafraichirEtat();}
   catch(e){toast(e.message,true);}
 }
 $("#btAnnuler").onclick=()=>{R=structuredClone(R0);afficherTout();};
 $("#btEnregistrer").onclick=()=>enregistrer();
 function remplirSelect(sel,valeur){sel.innerHTML=R.sequences.map(s=>`<option value="${s.index}">${s.index} · ${h(s.nom)}</option>`).join("");if(valeur!=null)sel.value=valeur;}
+function optionsModes(avecExport){return (avecExport?`<option value="">Comme l'export (${h(MODES[R.mode_export??3].nom)})</option>`:"")+Object.entries(MODES).map(([i,m])=>`<option value="${i}">${i} · ${h(m.nom)}</option>`).join("");}
 
 // planning
-function finPrevue(debut,boucles,pause,seq){
-  if(!debut||!seq)return null;const [hh,mm]=debut.split(":").map(Number);
-  const sec=hh*3600+mm*60+boucles*seq.duree+(boucles-1)*pause;return sec;
+function finPrevue(debut,boucles,pause,dureeB){
+  if(!debut)return null;const [hh,mm]=debut.split(":").map(Number);
+  return hh*3600+mm*60+boucles*dureeB+(boucles-1)*pause;
 }
 function texteHeure(sec){if(sec==null)return "–";const j=Math.floor(sec/86400),r=sec%86400;return `${String(Math.floor(r/3600)).padStart(2,"0")}:${String(Math.floor(r%3600/60)).padStart(2,"0")}${j?" (lendemain)":""}`;}
 function afficherPlanning(){
   const tri=[...R.plages].sort((a,b)=>(a.date?1:0)-(b.date?1:0)||String(a.date).localeCompare(String(b.date))||String(a.debut).localeCompare(String(b.debut)));
   $("#listePlages").innerHTML=tri.map(p=>{
     const quand=p.date?new Date(p.date+"T12:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}):
-      (p.jours.length===7?"Tous les jours":p.jours.length?p.jours.map(j=>JOURS[j].slice(0,3)).join(", "):"Aucun jour");
-    const seq=seqDe(p.sequence);
-    const horaire=p.eteint?"Éteint toute la journée":`${p.debut} → ${texteHeure(finPrevue(p.debut,p.boucles,p.pause||0,seq))} · ${p.boucles} boucle${p.boucles>1?"s":""}${p.pause?` · pause ${p.pause} s`:""}<br>${h(seqNom(p.sequence))} · ${h(modeNom(p.mode_lecture))}`;
-    return `<div class="carte plage ${p.active===false?"inactive":""}" data-id="${h(p.id)}"><div class="titre">${h(p.nom||"Plage")}${p.active===false?" (désactivée)":""}</div><div>${h(quand)}</div><div class="doux">${horaire}</div></div>`;
+      (p.jours.length===7?"Tous les jours":p.jours.length?p.jours.map(j=>JOURS[j].slice(0,3)).join(" · "):"Aucun jour");
+    const m=modeDe(p);
+    const corps=p.eteint?`<div class="horaire">Éteint</div>`:
+      `<div class="horaire">${p.debut} → ${texteHeure(finPrevue(p.debut,p.boucles,p.pause||0,dureeBoucle(p)))}</div>
+       <div class="doux">${p.boucles} boucle${p.boucles>1?"s":""}${p.pause?` · pause ${p.pause} s`:""} · ${m.liste?"toute la liste":h(seqNom(p.sequence))}</div>
+       <div class="doux">${h(m.nom)}${p.mode_lecture==null?" (export)":""}</div>`;
+    return `<div class="carte plage ${p.active===false?"inactive":""}" data-id="${h(p.id)}" tabindex="0" role="button"><div class="titre"><span>${h(p.nom||"Plage")}</span><span class="etiquette">${p.active===false?"désactivée":h(quand)}</span></div>${corps}</div>`;
   }).join("")||`<div class="carte doux">Aucune plage : rien ne se lancera tout seul.</div>`;
-  $$("#listePlages .plage").forEach(c=>c.onclick=()=>ouvrirPlage(R.plages.find(p=>p.id===c.dataset.id)));
+  $$("#listePlages .plage").forEach(c=>{const ouvrir=()=>ouvrirPlage(R.plages.find(p=>p.id===c.dataset.id));c.onclick=ouvrir;c.onkeydown=e=>{if(e.key==="Enter")ouvrir();};});
 }
 $("#pJours").innerHTML=JOURS.map((j,i)=>`<label><input type="checkbox" value="${i}">${j[0]}</label>`).join("");
 function ouvrirPlage(p,nouvelle){
@@ -372,34 +563,37 @@ function ouvrirPlage(p,nouvelle){
   $("#pDate").value=p.date||"";$("#pEteint").checked=!!p.eteint;
   $("#pDebut").value=p.debut||"17:30";$("#pBoucles").value=p.boucles||1;$("#pPause").value=p.pause||0;$("#pFinVoulue").value="";
   remplirSelect($("#pSequence"),p.sequence??R.sequences[0]?.index);
-  $("#pMode").innerHTML=`<option value="">Ne pas changer</option>`+(R.modes_lecture||[]).map(m=>`<option value="${m.index}">${m.index} · ${h(m.nom)}</option>`).join("");
-  $("#pMode").value=p.mode_lecture==null?"":String(p.mode_lecture);
+  $("#pMode").innerHTML=optionsModes(true);$("#pMode").value=p.mode_lecture==null?"":String(p.mode_lecture);
   $("#pActive").checked=p.active!==false;$("#pSupprimer").hidden=!!nouvelle;
   majPlageForm();$("#modalePlage").classList.add("visible");
 }
+function plageDuFormulaire(){return {sequence:+$("#pSequence").value,mode_lecture:$("#pMode").value===""?null:+$("#pMode").value};}
 function majPlageForm(){
   $("#pBlocLecture").hidden=$("#pEteint").checked&&!$("#pBlocDate").hidden;
-  const seq=seqDe(+$("#pSequence").value), n=Math.max(1,+$("#pBoucles").value||1), pause=+$("#pPause").value||0;
-  const fin=finPrevue($("#pDebut").value,n,pause,seq);
-  $("#pFinPrevue").innerHTML=seq?`Fin prévue : <b>${texteHeure(fin)}</b> · ${n} × ${duree(seq.duree)}${pause?` + pauses de ${pause} s`:""}`:"Choisis une séquence.";
+  const q=plageDuFormulaire(), m=modeDe(q);
+  $("#pSeqLabel").textContent=m.liste?"Première séquence de la liste":"Séquence";
+  const db=dureeBoucle(q), n=Math.max(1,+$("#pBoucles").value||1), pause=+$("#pPause").value||0;
+  $("#pFinPrevue").innerHTML=db?`Fin prévue <b class="num">${texteHeure(finPrevue($("#pDebut").value,n,pause,db))}</b><br><span class="doux">${n} × ${duree(db)}${m.liste?" (toute la liste)":""}${pause?` + pauses de ${pause} s`:""} · ${h(m.aide)}</span>`:"Choisis une séquence.";
 }
-["#pEteint","#pDebut","#pBoucles","#pPause","#pSequence"].forEach(s=>$(s).addEventListener("input",majPlageForm));
+["#pEteint","#pDebut","#pBoucles","#pPause","#pSequence","#pMode"].forEach(s=>$(s).addEventListener("input",majPlageForm));
+$("#pMode").addEventListener("change",majPlageForm);
 $("#pMoins").onclick=()=>{$("#pBoucles").value=Math.max(1,(+$("#pBoucles").value||1)-1);majPlageForm();};
 $("#pPlus").onclick=()=>{$("#pBoucles").value=(+$("#pBoucles").value||0)+1;majPlageForm();};
 $("#pFinVoulue").addEventListener("change",()=>{
-  const seq=seqDe(+$("#pSequence").value),v=$("#pFinVoulue").value,d=$("#pDebut").value;if(!seq||!v||!d)return;
+  const db=dureeBoucle(plageDuFormulaire()),v=$("#pFinVoulue").value,d=$("#pDebut").value;if(!db||!v||!d)return;
   const [h1,m1]=d.split(":").map(Number),[h2,m2]=v.split(":").map(Number);let dispo=(h2*60+m2-(h1*60+m1))*60;if(dispo<=0)dispo+=86400;
-  const pause=+$("#pPause").value||0;$("#pBoucles").value=Math.max(1,Math.floor((dispo+pause)/(seq.duree+pause)));majPlageForm();
-  toast(`${$("#pBoucles").value} boucles tiennent avant ${v}.`);
+  const pause=+$("#pPause").value||0;$("#pBoucles").value=Math.max(1,Math.floor((dispo+pause)/(db+pause)));majPlageForm();
+  toast(`${$("#pBoucles").value} boucles tiennent avant ${v}`);
 });
-$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:Math.random().toString(36).slice(2,10),nom:"Soirée",jours:[0,1,2,3,4],date:null,debut:"17:30",boucles:10,pause:0,mode_lecture:null,active:true},true);
-$("#btAjoutDate").onclick=()=>ouvrirPlage({id:Math.random().toString(36).slice(2,10),nom:"Inauguration",jours:[],date:"",debut:"18:00",boucles:5,pause:0,mode_lecture:null,active:true},true);
+const nouvelId=()=>Math.random().toString(36).slice(2,10);
+$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:nouvelId(),nom:"Soirée",jours:[0,1,2,3,4],date:null,debut:"17:30",boucles:10,pause:0,mode_lecture:null,active:true},true);
+$("#btAjoutDate").onclick=()=>ouvrirPlage({id:nouvelId(),nom:"Inauguration",jours:[],date:"",debut:"18:00",boucles:5,pause:0,mode_lecture:null,active:true},true);
 $("#pValider").onclick=()=>{
   const {p,nouvelle}=plageEditee, datee=!$("#pBlocDate").hidden;
-  const q={...p,nom:$("#pNom").value.trim()||"Plage",active:$("#pActive").checked,
+  const q={...p,...plageDuFormulaire(),nom:$("#pNom").value.trim()||"Plage",active:$("#pActive").checked,
     jours:datee?[]:$$("#pJours input").filter(c=>c.checked).map(c=>+c.value),date:datee?$("#pDate").value:null,
     eteint:datee&&$("#pEteint").checked,debut:$("#pDebut").value,boucles:Math.max(1,Math.round(+$("#pBoucles").value||1)),
-    pause:Math.max(0,+$("#pPause").value||0),sequence:+$("#pSequence").value,mode_lecture:$("#pMode").value===""?null:+$("#pMode").value};
+    pause:Math.max(0,+$("#pPause").value||0)};
   delete q.fin; delete q.fin_mode;
   if(datee&&!q.date)return toast("Choisis une date.",true);
   if(!datee&&!q.jours.length)return toast("Choisis au moins un jour.",true);
@@ -411,37 +605,33 @@ $("#pSupprimer").onclick=async()=>{if(!await demander("Supprimer cette plage ?")
 
 // séquences
 function afficherSequences(){
-  $("#listeSequences").innerHTML=R.sequences.map((s,i)=>`<div class="carte" style="background:#151a20">
-    <div class="grille2"><div><label>Index</label><input type="number" min="0" inputmode="numeric" data-s="${i}" data-c="index" value="${s.index}"></div>
-    <div><label>Durée (s)</label><input type="number" step="0.01" min="1" inputmode="decimal" data-s="${i}" data-c="duree" value="${s.duree}"></div></div>
-    <label>Nom</label><input data-s="${i}" data-c="nom" value="${h(s.nom)}">
-    <label>Volume (%)</label><input type="number" min="0" max="100" inputmode="numeric" placeholder="ne pas toucher" data-s="${i}" data-c="volume" value="${s.volume==null?"":Math.round(s.volume*100)}">
-    <div class="boutons"><button class="b petit danger" data-suppr="${i}">Supprimer</button></div></div>`).join("");
+  $("#sqModeExport").innerHTML=optionsModes(false);$("#sqModeExport").value=String(R.mode_export??3);
+  $("#tableModes").innerHTML=Object.entries(MODES).map(([i,m])=>`<tr><td>${i} · ${h(m.nom)}</td><td>${h(m.aide)}<br><span class="doux">MadMapper : ${h(m.madmapper)}</span></td></tr>`).join("");
+  $("#listeSequences").innerHTML=R.sequences.map((s,i)=>`<div class="carte secondaire">
+    <div class="deux" style="grid-template-columns:80px 1fr"><div><label style="margin-top:0">N°</label><input type="number" min="0" inputmode="numeric" class="num" data-s="${i}" data-c="index" value="${s.index}"></div>
+    <div><label style="margin-top:0">Nom</label><input data-s="${i}" data-c="nom" value="${h(s.nom)}"></div></div>
+    <div class="deux"><div><label>Durée (s)</label><input type="number" step="0.01" min="1" inputmode="decimal" class="num" data-s="${i}" data-c="duree" value="${s.duree}"></div>
+    <div><label>Volume (%)</label><input type="number" min="0" max="100" inputmode="numeric" class="num" placeholder="ne pas toucher" data-s="${i}" data-c="volume" value="${s.volume==null?"":Math.round(s.volume*100)}"></div></div>
+    <div class="boutons" style="justify-content:space-between;align-items:center"><span class="doux">${duree(s.duree||0)}</span><button class="b petit danger" data-suppr="${i}">Supprimer</button></div></div>`).join("");
   $$("#listeSequences input").forEach(inp=>inp.oninput=()=>{const s=R.sequences[+inp.dataset.s],c=inp.dataset.c,v=inp.value;
     if(c==="nom")s.nom=v;else if(c==="volume")s.volume=v===""?null:Math.max(0,Math.min(100,+v))/100;else s[c]=+v;modifie();});
   $$("[data-suppr]").forEach(b=>b.onclick=()=>{const s=R.sequences[+b.dataset.suppr];if(R.plages.some(p=>p.sequence===s.index))return toast("Une plage utilise cette séquence.",true);
     R.sequences.splice(+b.dataset.suppr,1);afficherSequences();modifie();});
   const v=$("#cSequence").value;remplirSelect($("#cSequence"),v!==""&&seqDe(+v)?v:R.sequences[0]?.index);
 }
+$("#sqModeExport").onchange=e=>{R.mode_export=+e.target.value;afficherPlanning();modifie();};
 $("#btAjoutSeq").onclick=()=>{const idx=R.sequences.length?Math.max(...R.sequences.map(s=>s.index))+1:0;R.sequences.push({index:idx,nom:"Séquence "+idx,duree:60,volume:null});afficherSequences();modifie();};
 
 // réglages
 function listeAppareils(cle,conteneur){
-  $(conteneur).innerHTML=R[cle].map((a,i)=>`<div class="grille2" style="margin-bottom:6px;grid-template-columns:1fr 1fr auto"><input data-a="${i}" data-c="nom" value="${h(a.nom)}" aria-label="Nom"><input data-a="${i}" data-c="ip" value="${h(a.ip)}" inputmode="decimal" aria-label="Adresse IP"><button class="b petit danger" data-x="${i}">✕</button></div>`).join("");
+  $(conteneur).innerHTML=R[cle].map((a,i)=>`<div class="deux" style="margin-bottom:6px;grid-template-columns:1fr 1fr auto"><input data-a="${i}" data-c="nom" value="${h(a.nom)}" aria-label="Nom"><input data-a="${i}" data-c="ip" value="${h(a.ip)}" inputmode="decimal" class="num" aria-label="Adresse IP"><button class="b petit danger" data-x="${i}" aria-label="Retirer">✕</button></div>`).join("");
   $$(conteneur+" input").forEach(inp=>inp.oninput=()=>{R[cle][+inp.dataset.a][inp.dataset.c]=inp.value.trim();modifie();});
   $$(conteneur+" [data-x]").forEach(b=>b.onclick=()=>{R[cle].splice(+b.dataset.x,1);listeAppareils(cle,conteneur);modifie();});
 }
-function listeModes(){
-  R.modes_lecture=R.modes_lecture||[];
-  $("#listeModes").innerHTML=R.modes_lecture.map((m,i)=>`<div style="margin-bottom:10px"><div class="grille2" style="grid-template-columns:70px 1fr auto"><input type="number" min="0" inputmode="numeric" data-m="${i}" data-c="index" value="${m.index}" aria-label="Numéro"><input data-m="${i}" data-c="nom" value="${h(m.nom)}" aria-label="Nom"><button class="b petit danger" data-mx="${i}">✕</button></div>
-    <label style="margin-top:4px"><input type="checkbox" data-m="${i}" data-c="boucle_seul" ${m.boucle_seul?"checked":""}> boucle seul</label></div>`).join("")||`<div class="doux">Aucun : les plages ne changent pas le mode du MiniMad.</div>`;
-  $$("#listeModes input").forEach(inp=>inp.oninput=()=>{const m=R.modes_lecture[+inp.dataset.m],c=inp.dataset.c;m[c]=c==="boucle_seul"?inp.checked:c==="index"?+inp.value:inp.value;modifie();});
-  $$("[data-mx]").forEach(b=>b.onclick=()=>{const m=R.modes_lecture[+b.dataset.mx];if(R.plages.some(p=>p.mode_lecture===m.index))return toast("Une plage utilise ce mode.",true);R.modes_lecture.splice(+b.dataset.mx,1);listeModes();modifie();});
-}
 function afficherReglages(){
-  $("#rgNom").value=R.nom_installation||"";listeAppareils("minimads","#listeMinimads");listeAppareils("pixlites","#listePixlites");listeModes();
+  $("#rgNom").value=R.nom_installation||"";listeAppareils("minimads","#listeMinimads");listeAppareils("pixlites","#listePixlites");
   $("#rgAttente").value=R.attente_demarrage_minimad;$("#rgVolume").checked=R.envoyer_volume;$("#rgCharger").checked=R.charger_a_chaque_boucle;
-  $("#rgCommandes").value=JSON.stringify(R.commandes,null,1);$("#rgPort").value=R.port_osc;$("#rgSsh").value=R.ssh_minimad;
+  $("#rgCommandes").value=JSON.stringify(R.commandes,null,1);$("#rgPort").value=R.port_osc;$("#rgPortRetour").value=R.port_retour??9000;$("#rgSsh").value=R.ssh_minimad;
 }
 function lireReglages(){try{R.commandes=JSON.parse($("#rgCommandes").value);}catch(e){toast("Messages OSC : JSON invalide.",true);return false;}return true;}
 $("#rgNom").oninput=e=>{R.nom_installation=e.target.value;modifie();};
@@ -449,11 +639,11 @@ $("#rgAttente").oninput=e=>{R.attente_demarrage_minimad=+e.target.value;modifie(
 $("#rgVolume").onchange=e=>{R.envoyer_volume=e.target.checked;modifie();};
 $("#rgCharger").onchange=e=>{R.charger_a_chaque_boucle=e.target.checked;modifie();};
 $("#rgPort").oninput=e=>{R.port_osc=+e.target.value;modifie();};
+$("#rgPortRetour").oninput=e=>{R.port_retour=+e.target.value;modifie();};
 $("#rgSsh").oninput=e=>{R.ssh_minimad=e.target.value;modifie();};
 $("#rgCommandes").oninput=()=>$("#barreEnr").classList.add("visible");
 $("#btAjoutMinimad").onclick=()=>{R.minimads.push({nom:"MiniMad "+(R.minimads.length+1),ip:"192.168.0.201"});listeAppareils("minimads","#listeMinimads");modifie();};
 $("#btAjoutPixlite").onclick=()=>{R.pixlites.push({nom:"PixLite "+(R.pixlites.length+1),ip:"192.168.0.52"});listeAppareils("pixlites","#listePixlites");modifie();};
-$("#btAjoutMode").onclick=()=>{R.modes_lecture.push({index:0,nom:"Nouveau mode",boucle_seul:false});listeModes();modifie();};
 $("#btRebootMinimad").onclick=async()=>{if(await demander("Redémarrer le MiniMad ? Lumière et son s'arrêtent environ une minute."))ordre({action:"redemarrer_minimad"},"Redémarrage demandé");};
 $("#btEteindre").onclick=async()=>{if(await demander("Éteindre le MiniMad puis le Raspberry ? Il faudra couper puis remettre le courant pour rallumer."))ordre({action:"eteindre"},"Extinction en cours");};
 $("#btMaj").onclick=async()=>{const f=$("#fichierMaj").files[0];if(!f)return toast("Choisis d'abord le fichier .zip.",true);
