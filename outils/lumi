@@ -1,0 +1,86 @@
+#!/bin/bash
+# Petite commande d'entretien de LumiCalendar. Tape « lumi » seul pour l'aide.
+set -e
+c="${1:-aide}"; shift || true
+besoin_root() { [ "$(id -u)" -eq 0 ] || { echo "Ajoute sudo devant :  sudo lumi $c $*"; exit 1; }; }
+
+case "$c" in
+  etat)
+    curl -s http://127.0.0.1/api/etat | python3 -c '
+import json, sys
+e = json.load(sys.stdin)
+print("Moteur actif :", "oui" if e.get("moteur_actif") else "NON")
+print("Heure        :", e.get("maintenant"))
+print("Mode         :", e.get("mode"))
+b = e.get("boucle")
+if b: print("Boucle       :", b["nom"])
+p = e.get("prochaine")
+if p: print("Prochain     :", p["debut"], "->", p["fin"])
+for a in e.get("appareils", []): print("  %-8s %-16s %s" % (a["genre"], a["ip"], "OK" if a["joignable"] else "INJOIGNABLE"))
+print("Derniers événements :")
+for ev in e.get("evenements", [])[-8:]: print("  ", ev["t"][11:19], ev["texte"])
+' ;;
+  journal)   journalctl -u lumi-moteur -u lumi-web -n "${1:-80}" --no-pager ;;
+  suivre)    journalctl -u lumi-moteur -f ;;
+  redemarrer) besoin_root; systemctl restart lumi-moteur lumi-web; echo "Services redémarrés." ;;
+  mettre-a-jour)
+    besoin_root
+    curl -fsSL "https://raw.githubusercontent.com/Luminariste/LumiCalendar/${LUMI_BRANCHE:-main}/installer.sh" | bash ;;
+  ip-fixe)
+    besoin_root
+    IP="${1:-192.168.0.150}"
+    CON="$(nmcli -t -f NAME,TYPE con show | awk -F: '$2 ~ /ethernet/ {print $1; exit}')"
+    [ -n "$CON" ] || { echo "Aucune connexion Ethernet trouvée."; exit 1; }
+    echo "Le Raspberry passe en $IP sur « $CON ». Ta session SSH va se couper :"
+    echo "reconnecte-toi ensuite avec  ssh $(logname 2>/dev/null || echo lumi)@$IP  depuis le wifi de l'installation."
+    nmcli con mod "$CON" ipv4.method manual ipv4.addresses "$IP/24" ipv4.gateway "" ipv4.dns "" ipv4.never-default yes
+    nmcli con up "$CON" ;;
+  ip-auto)
+    besoin_root
+    CON="$(nmcli -t -f NAME,TYPE con show | awk -F: '$2 ~ /ethernet/ {print $1; exit}')"
+    nmcli con mod "$CON" ipv4.method auto ipv4.addresses "" ipv4.never-default no
+    nmcli con up "$CON" ;;
+  partage-4g)
+    besoin_root
+    [ -n "${1:-}" ] && [ -n "${2:-}" ] || { echo "Usage : sudo lumi partage-4g \"Nom du partage\" \"mot de passe\""; exit 1; }
+    raspi-config nonint do_wifi_country FR 2>/dev/null || true
+    nmcli radio wifi on
+    nmcli con delete lumi-4g >/dev/null 2>&1 || true
+    nmcli con add type wifi con-name lumi-4g ifname wlan0 ssid "$1" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$2" \
+      connection.autoconnect yes ipv4.route-metric 50
+    echo "Enregistré. Quand le partage de connexion de ton téléphone est actif, le Raspberry s'y connecte seul." ;;
+  cle-minimad)
+    besoin_root
+    IP="${1:-192.168.0.200}"
+    echo "Mot de passe du MiniMad demandé une seule fois (par défaut : raspberry)."
+    ssh-copy-id -o StrictHostKeyChecking=accept-new -i /root/.ssh/id_ed25519.pub "pi@$IP"
+    ssh -o BatchMode=yes "pi@$IP" uptime && echo "OK : le moteur peut redémarrer le MiniMad." ;;
+  osc)
+    # Envoi manuel pour les tests : lumi osc /media_index i 1
+    command -v oscsend >/dev/null || { echo "oscsend absent : sudo apt install liblo-tools"; exit 1; }
+    oscsend "${LUMI_MINIMAD:-192.168.0.200}" 1111 "$@" ;;
+  ecouter)   command -v oscdump >/dev/null && oscdump "${1:-9000}" ;;
+  sante)
+    echo "Température : $(vcgencmd measure_temp 2>/dev/null)"
+    echo "Alimentation : $(vcgencmd get_throttled 2>/dev/null)  (0x0 = tout va bien)"
+    echo "Heure système : $(date)"
+    echo "Heure du module RTC : $(sudo hwclock -r 2>/dev/null || echo 'non lue')"
+    df -h / | tail -1 ;;
+  version)   cd /opt/lumicalendar && python3 -c 'from lumicalendar import VERSION; print(VERSION)' ;;
+  *)
+    cat <<'AIDE'
+lumi etat              état du moteur, des appareils et derniers événements
+lumi journal [N]       les N dernières lignes du journal
+lumi suivre            journal en direct (Ctrl+C pour quitter)
+lumi sante             température, alimentation, heure, carte SD
+sudo lumi redemarrer   redémarre le moteur et la page web
+sudo lumi mettre-a-jour        met à jour depuis GitHub (il faut internet)
+sudo lumi ip-fixe [IP]         passe en IP fixe (192.168.0.150 par défaut)
+sudo lumi ip-auto              revient en adresse automatique (chez toi, avec la box)
+sudo lumi partage-4g NOM MDP   enregistre le partage de connexion du téléphone
+sudo lumi cle-minimad [IP]     autorise le Raspberry à redémarrer le MiniMad
+lumi osc /adresse [type valeur]  envoie un message OSC au MiniMad (tests)
+lumi ecouter [port]    affiche les messages OSC reçus (tests)
+AIDE
+    ;;
+esac

@@ -1,0 +1,8 @@
+[Unit]
+Description=LumiCalendar - surveille l'arrivée d'une mise à jour
+
+[Path]
+PathExists=/var/lib/lumicalendar/maj/paquet.zip
+
+[Install]
+WantedBy=multi-user.target

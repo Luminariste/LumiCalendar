@@ -1,0 +1,15 @@
+[Unit]
+Description=LumiCalendar - lire l'heure du module RTC au démarrage
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=time-sync.target lumi-moteur.service
+Wants=time-sync.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/rtc0 ] && exit 0; sleep 1; done; exit 0'
+ExecStart=/bin/sh -c '[ -e /dev/rtc0 ] && /sbin/hwclock -s || echo "Pas de module RTC détecté"'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

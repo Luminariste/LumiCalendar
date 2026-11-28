@@ -1,0 +1,19 @@
+[Unit]
+Description=LumiCalendar - moteur de planning (pilote le MiniMad)
+After=network.target lumi-rtc.service
+Wants=lumi-rtc.service
+
+[Service]
+Type=notify
+WorkingDirectory=/opt/lumicalendar
+ExecStart=/usr/bin/python3 -m lumicalendar.moteur
+RuntimeDirectory=lumicalendar
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=3
+WatchdogSec=30
+NotifyAccess=main
+
+[Install]
+WantedBy=multi-user.target

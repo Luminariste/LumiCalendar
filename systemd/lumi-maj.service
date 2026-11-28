@@ -1,0 +1,6 @@
+[Unit]
+Description=LumiCalendar - installe la mise à jour envoyée depuis la page web
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lumicalendar/outils/appliquer_maj.sh
