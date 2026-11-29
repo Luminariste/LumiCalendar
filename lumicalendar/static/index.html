@@ -204,6 +204,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <div class="doux" style="margin-top:4px" id="modeActuel"></div>
         <label for="cVolume" data-t="volume"></label>
         <div class="niveau" id="cVolumeTexte">–</div>
+        <div class="doux" id="volInfo" style="text-align:center" hidden></div>
         <input type="range" id="cVolume" min="0" max="100" step="1" data-ta="volume">
         <div class="boutons" style="margin-top:0">
           <button class="b petit" data-pas="-5">−5</button><button class="b petit" data-pas="-1">−1</button>
@@ -418,6 +419,7 @@ fr:{
   aide_transport:"Play répète la mémoire jusqu'au Stop, avant le planning : en mode 3 ou 4, LumiCalendar relance la séquence à chaque fin ; en mode 0, 1 ou 2, le MiniMad boucle seul. Stop revient au début de la séquence (noir) et met en pause.",
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
   bt_garder_volume:"Garder ce volume dans la mémoire",
+  vol_apercu:"Volume de la mémoire, envoyé au Play. Le MiniMad est à {v}.",
   aide_volume:"Le volume part quand tu lâches le curseur. Chaque envoi écrit sur la carte SD du MiniMad : règle par petites touches.",
   prochain_depart:"Prochain départ",appareils:"Appareils",journal:"Journal",
   avert_heure:"L'heure du Raspberry est décalée par rapport à cet appareil. Corrige-la dans Réglages.",
@@ -489,6 +491,7 @@ en:{
   aide_transport:"Play repeats the memory until Stop, ahead of the schedule: in mode 3 or 4, LumiCalendar restarts the sequence at each end; in mode 0, 1 or 2, the MiniMad loops on its own. Stop goes back to the start of the sequence (black) and pauses.",
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
   bt_garder_volume:"Keep this volume in the memory",
+  vol_apercu:"Memory volume, sent on Play. The MiniMad is at {v}.",
   aide_volume:"The volume is sent when you release the slider. Each send writes to the MiniMad's SD card: adjust in small steps.",
   prochain_depart:"Next start",appareils:"Devices",journal:"Log",
   avert_heure:"The Raspberry's clock differs from this device. Fix it in Settings.",
@@ -668,16 +671,29 @@ function afficherEtat(){
   $("#version").textContent=`${E.version}${E.simulation?" · simulation":""}`;
   const ret=E.retour_minimad||[];
   $("#retour").innerHTML=ret.length?ret.map(r=>`<div class="ligne"><span><code>${h(r.adresse)}</code></span><span class="num">${h(r.valeurs.join(" "))} <span class="doux">${r.t.slice(11,19)}</span></span></div>`).join(""):h(t("rien_recu"));
-  if(!glisse&&E.niveaux&&E.niveaux.volume!=null){$("#cVolume").value=Math.round(E.niveaux.volume*100);$("#cVolumeTexte").textContent=pct(E.niveaux.volume);}
+  afficherVolume();
 }
 $("#btSync").onclick=()=>ordre({action:"etat_minimad"},t("demande_envoyee"));
 $("#btReprendre").onclick=()=>ordre({action:"reprendre"},t("planning_repris"));
-$("#btPlay").onclick=()=>ordre({action:"play",memoire:$("#cMemoire").value},"Play");
+$("#btPlay").onclick=()=>{volApercu=null;ordre({action:"play",memoire:$("#cMemoire").value},"Play");};
 $("#btPause").onclick=()=>ordre({action:"pause"},"Pause");
 $("#btStop").onclick=()=>ordre({action:"stop"},"Stop");
-$("#cVolume").addEventListener("input",()=>{glisse=true;$("#cVolumeTexte").textContent=$("#cVolume").value+" %";});
+// Le curseur montre le volume du MiniMad. Quand on choisit une autre mémoire, il montre son volume
+// (aperçu, rien n'est envoyé) jusqu'au Play.
+let volApercu=null;
+function afficherVolume(){
+  const actuel=E?.niveaux?.volume;
+  if(volApercu!=null&&actuel!=null&&Math.abs(volApercu-actuel)<0.005)volApercu=null;
+  const info=$("#volInfo");
+  if(volApercu!=null){if(!glisse){$("#cVolume").value=Math.round(volApercu*100);$("#cVolumeTexte").textContent=pct(volApercu);}
+    info.hidden=false;info.textContent=t("vol_apercu",{v:pct(actuel)});return;}
+  info.hidden=true;
+  if(!glisse&&actuel!=null){$("#cVolume").value=Math.round(actuel*100);$("#cVolumeTexte").textContent=pct(actuel);}
+}
+$("#cMemoire").addEventListener("change",()=>{const m=memDe($("#cMemoire").value);volApercu=m?m.volume:null;afficherVolume();});
+$("#cVolume").addEventListener("input",()=>{volApercu=null;$("#volInfo").hidden=true;glisse=true;$("#cVolumeTexte").textContent=$("#cVolume").value+" %";});
 $("#cVolume").addEventListener("change",()=>{glisse=false;ordre({action:"volume",valeur:$("#cVolume").value/100});});
-$$("[data-pas]").forEach(b=>b.onclick=()=>{const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100});});
+$$("[data-pas]").forEach(b=>b.onclick=()=>{volApercu=null;$("#volInfo").hidden=true;const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100});});
 $("#btEnrVol").onclick=async()=>{const m=memDe($("#cMemoire").value);if(!m)return;m.volume=$("#cVolume").value/100;afficherMemoires();modifie();
   await enregistrer(t("volume_garde",{v:$("#cVolume").value,nom:m.nom}));};
 $("#btHeure").onclick=async()=>{if(await demander(t("heure_q")))ordre({action:"regler_heure",timestamp:Date.now()/1000},t("heure_envoyee"));};
