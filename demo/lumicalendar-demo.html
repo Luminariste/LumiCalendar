@@ -76,6 +76,10 @@ button.petit{min-height:40px;padding:6px 12px;font-size:15px;flex:0 0 auto}
 label{display:block;font-size:14px;color:var(--doux);margin:12px 0 4px}
 label.case{display:flex;gap:10px;align-items:center;color:var(--texte);font-size:15px}
 input,select,textarea{width:100%;background:var(--champ);color:var(--texte);border:1px solid var(--bord);border-radius:10px;padding:11px 12px;font:16px var(--police)}
+input{min-width:0;margin:0}
+/* Safari iPhone : les champs heure et date ont leur propre taille ; on les aligne sur les autres champs. */
+input[type=time],input[type=date]{-webkit-appearance:none;appearance:none;display:block;height:44px;line-height:normal}
+input[type=time]::-webkit-date-and-time-value,input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 input[type=checkbox],input[type=radio]{width:22px;height:22px;flex:none;accent-color:var(--accent);margin:0}
 input[type=range]{padding:0;height:44px;accent-color:var(--accent);background:none;border:0}
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:10px}
