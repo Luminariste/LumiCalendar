@@ -16,7 +16,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import VERSION, commun, planning
+from . import VERSION, commun, planning, textes
 from .osc import EmetteurOSC
 
 journal = logging.getLogger("lumi-moteur")
@@ -68,7 +68,7 @@ class Moteur:
         self.niveaux = commun.lire_json(commun.FICHIER_NIVEAUX, {}) or {}
         self.boucle = None           # boucle en cours : sequence, debut, fin (horodatages), pause
         self.pause_depuis = None     # bouton Pause : horodatage du début de la pause
-        self.manuel = None           # bouton Play : lecture en continu jusqu'au Stop
+        self.manuel = None           # bouton Play : mémoire jouée en continu jusqu'au Stop
         self.suspendu_jusqua = None  # Stop pendant une plage : la plage ne reprend pas avant sa fin
         self.plage_en_cours = None   # cle (début), boucles, jouees, terminee
         self.sequence_chargee = None
@@ -80,8 +80,8 @@ class Moteur:
         reste = max(0.0, attente - uptime_systeme()) if not simulation else 0.0
         self.pret_a = time.time() + reste
         if reste:
-            self.noter(f"Démarrage du Raspberry : attente de {int(reste)} s que le MiniMad soit prêt.")
-        self.noter(f"Moteur LumiCalendar {VERSION} démarré" + (" (simulation)." if simulation else "."))
+            self.noter("attente_demarrage", s=int(reste))
+        self.noter("demarre_sim" if simulation else "demarre", v=VERSION)
         self.arret_initial_fait = False
         self.reprendre_etat_precedent()
 
@@ -102,7 +102,7 @@ class Moteur:
             boucle.pop("en_cours", None)
             self.boucle = boucle
         self.arret_initial_fait = True
-        self.noter("État précédent repris : la boucle en cours n'est pas coupée.")
+        self.noter("etat_repris")
 
     # -- utilitaires ------------------------------------------------------
     def _mtime(self):
@@ -111,7 +111,13 @@ class Moteur:
         except OSError:
             return None
 
-    def noter(self, texte, niveau=logging.INFO):
+    @property
+    def langue(self):
+        return self.reglages.get("langue", "fr")
+
+    def noter(self, cle, niveau=logging.INFO, **valeurs):
+        """Journal : le texte est écrit dans la langue des réglages."""
+        texte = textes.t(self.langue, cle, **valeurs)
         journal.log(niveau, texte)
         self.evenements.append({"t": datetime.now().isoformat(timespec="seconds"), "texte": texte,
                                 "alerte": niveau >= logging.WARNING})
@@ -137,7 +143,7 @@ class Moteur:
             try:
                 self.osc.envoyer(hote, port, adresse, *args)
             except OSError as erreur:
-                self.noter(f"Envoi OSC impossible vers {m['ip']} : {erreur}", logging.WARNING)
+                self.noter("osc_impossible", logging.WARNING, ip=m["ip"], err=erreur)
         texte_args = " ".join(str(a) for a in args)
         journal.info("OSC %s %s", adresse, texte_args)
 
@@ -146,36 +152,43 @@ class Moteur:
         if mtime != self.mtime_reglages:
             self.mtime_reglages = mtime
             self.reglages = commun.lire_reglages()
-            self.noter("Réglages rechargés. Une boucle en cours n'est pas coupée.")
+            self.noter("reglages_recharges")
 
     def enregistrer_niveau(self, nom, valeur):
         self.niveaux[nom] = valeur
         try:
             commun.ecrire_json_sur(commun.FICHIER_NIVEAUX, self.niveaux)
         except OSError as erreur:
-            self.noter(f"Impossible d'enregistrer les niveaux : {erreur}", logging.WARNING)
+            self.noter("niveaux_impossible", logging.WARNING, err=erreur)
 
-    def appliquer_volume(self, seq):
+    def appliquer_volume(self, mem):
         """Un seul message, et seulement si le volume change : chaque envoi écrit sur la SD du MiniMad."""
-        valeur = seq.get("volume")
-        if not self.reglages["envoyer_volume"] or valeur is None or self.niveaux.get("volume") == valeur:
+        valeur = mem.get("volume")
+        if valeur is None or self.niveaux.get("volume") == valeur:
             return
         self.envoyer("volume", valeur=float(valeur))
         self.enregistrer_niveau("volume", valeur)
-        self.noter(f"Volume réglé à {round(valeur * 100)} % pour « {seq['nom']} ».")
+        self.noter("volume_memoire", pct=round(valeur * 100), nom=mem["nom"])
 
     # -- lecture ----------------------------------------------------------
     def appliquer_mode(self, index):
+        """Le MiniMad garde le dernier mode reçu : on ne l'envoie que s'il change."""
         if index is None or self.niveaux.get("mode_lecture") == index:
             return
         self.envoyer("mode_lecture", index=index)
         self.enregistrer_niveau("mode_lecture", index)
-        self.noter(f"Mode de lecture du MiniMad : {commun.MODES_LECTURE[index]['nom']}.")
+        self.noter("mode_envoye", mode=f"{index} · {commun.MODES_LECTURE[index]['nom']}")
 
-    def lancer(self, seq, origine, pause=0.0, numero=None, total=None, relance_auto=False, duree=None):
+    def mode_actuel(self):
+        """Dernier mode envoyé au MiniMad (None si inconnu)."""
+        index = self.niveaux.get("mode_lecture")
+        return commun.MODES_LECTURE.get(index) if index is not None else None
+
+    def lancer(self, mem, origine, pause=0.0, numero=None, total=None, relance_auto=False, duree=None):
         maintenant = time.time()
-        if not relance_auto:  # en mode « le MiniMad boucle seul », on ne fait que compter
-            self.appliquer_volume(seq)
+        seq = planning.sequence(self.reglages, mem["sequence"])
+        if not relance_auto:  # quand le MiniMad boucle seul, on ne fait que compter
+            self.appliquer_volume(mem)
             if self.sequence_chargee != seq["index"] or self.reglages["charger_a_chaque_boucle"]:
                 self.envoyer("charger", index=seq["index"])
                 self.sequence_chargee = seq["index"]
@@ -184,15 +197,16 @@ class Moteur:
                 self.envoyer("play")
                 self.stoppe = False
         self.pause_depuis = None
-        self.boucle = {"sequence": seq["index"], "nom": seq["nom"], "debut": maintenant,
+        self.boucle = {"memoire": mem["id"], "sequence": seq["index"], "nom": mem["nom"],
+                       "nom_sequence": seq["nom"], "debut": maintenant,
                        "fin": maintenant + float(duree or seq["duree"]), "pause": float(pause),
                        "origine": origine, "numero": numero, "total": total}
         if origine == "manuel":
-            self.noter(f"Boucle lancée : « {seq['nom']} » (manuel, en continu).")
+            self.noter("boucle_manuel", nom=mem["nom"])
         else:
-            self.noter(f"Boucle {numero} sur {total} : « {seq['nom']} ».")
+            self.noter("boucle_n", n=numero, total=total, nom=mem["nom"])
 
-    def arreter(self, raison):
+    def arreter(self, cle, **valeurs):
         """Stop : retour au début de la séquence puis pause. Les séquences commencent par du noir."""
         self.envoyer("stop")
         if self.plage_en_cours:
@@ -200,7 +214,7 @@ class Moteur:
         self.boucle = None
         self.pause_depuis = None
         self.stoppe = True
-        self.noter(f"Stop : {raison}.")
+        self.noter(cle, **valeurs)
 
     def tic(self):
         with self.verrou:
@@ -215,7 +229,7 @@ class Moteur:
             if not self.arret_initial_fait:
                 self.arret_initial_fait = True
                 if not fenetre and not self.manuel:
-                    self.arreter("hors plage au démarrage, par sécurité")
+                    self.arreter("stop_securite")
             if self.pause_depuis:
                 return
             if self.boucle and t < self.boucle["fin"] + self.boucle.get("pause", 0):
@@ -223,9 +237,15 @@ class Moteur:
             self.boucle = None
 
             if self.manuel:
-                seq = planning.sequence(self.reglages, self.manuel["sequence"])
-                if seq:
-                    return self.lancer(seq, "manuel")
+                mem = planning.memoire(self.reglages, self.manuel.get("memoire"))
+                if mem and planning.sequence(self.reglages, mem["sequence"]):
+                    # Mode du MiniMad = dernier envoyé. S'il boucle seul, on compte sans relancer.
+                    m = self.mode_actuel()
+                    index_mode = self.niveaux.get("mode_lecture")
+                    auto = bool(m and m["seul"] and self.manuel.get("lance"))
+                    self.manuel["lance"] = True
+                    return self.lancer(mem, "manuel", relance_auto=auto,
+                                       duree=planning.duree_boucle(self.reglages, mem["id"], index_mode))
                 self.manuel = None
 
             if fenetre and self.suspendu_jusqua:
@@ -234,19 +254,19 @@ class Moteur:
             if fenetre:
                 p = fenetre["plage"]
                 cle = fenetre["debut"].isoformat()
-                seq = planning.sequence(self.reglages, p["sequence"])
-                if not seq:
+                mem = planning.memoire(self.reglages, p["memoire"])
+                if not mem or not planning.sequence(self.reglages, mem["sequence"]):
                     return
                 if not pc or pc["cle"] != cle:
                     # Démarrage de plage, ou reprise après coupure : on estime les boucles déjà passées.
-                    cycle = planning.duree_boucle(self.reglages, p) + float(p.get("pause", 0))
+                    cycle = planning.duree_plage(self.reglages, p) + float(p.get("pause", 0))
                     deja = int((maintenant - fenetre["debut"]).total_seconds() // cycle) if cycle > 0 else 0
                     pc = self.plage_en_cours = {"cle": cle, "boucles": p["boucles"],
                                                 "jouees": min(deja, p["boucles"]), "terminee": False}
                     self.sequence_chargee = None
                     self.appliquer_mode(p.get("mode_lecture"))
                     if deja:
-                        self.noter(f"Reprise de la plage « {p.get('nom')} » en cours.")
+                        self.noter("reprise_plage", nom=p.get("nom"))
                 pc["boucles"] = p["boucles"]  # nombre modifié pendant la plage
                 if pc["terminee"]:
                     return
@@ -254,14 +274,14 @@ class Moteur:
                     auto = planning.mode_plage(self.reglages, p)["seul"] and pc.get("lancee", False)
                     pc["jouees"] += 1
                     pc["lancee"] = True
-                    return self.lancer(seq, "planning", p.get("pause", 0), pc["jouees"], pc["boucles"], auto,
-                                       planning.duree_boucle(self.reglages, p))
+                    return self.lancer(mem, "planning", p.get("pause", 0), pc["jouees"], pc["boucles"], auto,
+                                       planning.duree_plage(self.reglages, p))
                 pc["terminee"] = True
-                return self.arreter(f"fin de la plage « {p.get('nom')} », dernière boucle terminée")
+                return self.arreter("stop_fin_plage", nom=p.get("nom"))
             if pc:
                 self.plage_en_cours = None
                 if not pc["terminee"]:
-                    self.arreter("fin de plage, dernière boucle terminée")
+                    self.arreter("stop_fin")
 
     # -- ordres venant de la page web ----------------------------------------
     def ordre(self, o):
@@ -269,49 +289,53 @@ class Moteur:
         t = time.time()
         with self.verrou:
             if action == "play":
-                if self.pause_depuis and self.boucle and o.get("sequence") in (None, self.boucle["sequence"]):
+                if self.pause_depuis and self.boucle and o.get("memoire") in (None, self.boucle.get("memoire")):
                     self.envoyer("play")
                     self.boucle["fin"] += t - self.pause_depuis
                     self.pause_depuis = None
-                    return self.noter("Play : reprise après la pause.")
-                seq = planning.sequence(self.reglages, o.get("sequence"))
-                if not seq:
-                    return self.noter("Ordre ignoré : séquence inconnue.", logging.WARNING)
-                if self.boucle and self.boucle["sequence"] == seq["index"] and not self.pause_depuis:
+                    return self.noter("reprise_pause")
+                mem = planning.memoire(self.reglages, o.get("memoire"))
+                if not mem or not planning.sequence(self.reglages, mem["sequence"]):
+                    return self.noter("memoire_inconnue", logging.WARNING)
+                if self.boucle and self.boucle.get("memoire") == mem["id"] and not self.pause_depuis:
                     if self.boucle["origine"] == "planning":
-                        self.manuel = {"sequence": seq["index"]}
+                        self.manuel = {"memoire": mem["id"], "lance": True}
                         self.boucle["origine"] = "manuel"
-                        return self.noter("Play : la lecture continue en manuel, jusqu'au Stop.")
+                        return self.noter("continue_manuel")
                     return
-                self.manuel = {"sequence": seq["index"]}
+                self.manuel = {"memoire": mem["id"], "lance": False}
                 self.suspendu_jusqua = None
                 self.pret_a = min(self.pret_a, t)
-                self.lancer(seq, "manuel")
+                self.boucle = None
+                self.pause_depuis = None
+                self.tic()
             elif action == "pause":
                 if self.boucle and not self.pause_depuis:
                     self.envoyer("pause")
                     self.pause_depuis = t
-                    self.noter("Pause.")
+                    self.noter("pause")
             elif action == "stop":
                 fenetre = planning.fenetre_active(self.reglages, datetime.now())
                 self.manuel = None
                 if fenetre:
                     self.suspendu_jusqua = fenetre["fin"].timestamp()
-                self.arreter("demandé depuis l'interface" + (
-                    f", plage suspendue jusqu'à {fenetre['fin']:%H:%M}" if fenetre else ""))
+                if fenetre:
+                    self.arreter("stop_suspendu", h=f"{fenetre['fin']:%H:%M}")
+                else:
+                    self.arreter("stop_interface")
             elif action == "reprendre":
                 self.suspendu_jusqua = None
-                self.noter("Planning repris.")
+                self.noter("planning_repris")
             elif action == "volume":
                 valeur = max(0.0, min(1.0, float(o.get("valeur", 0))))
                 self.envoyer("volume", valeur=valeur)
                 self.enregistrer_niveau("volume", valeur)
-                self.noter(f"Volume : {round(valeur * 100)} % (manuel).")
+                self.noter("volume_manuel", pct=round(valeur * 100))
             elif action == "boutons":
                 threading.Thread(target=self.appuyer, args=(o,), daemon=True).start()
             elif action == "etat_minimad":
                 self.envoyer("etat_minimad")
-                self.noter("Demande d'état envoyée au MiniMad (SYNC).")
+                self.noter("sync")
             elif action == "regler_heure":
                 self.regler_heure(float(o["timestamp"]))
             elif action == "redemarrer_minimad":
@@ -319,7 +343,7 @@ class Moteur:
             elif action == "eteindre":
                 self.eteindre()
             else:
-                self.noter(f"Ordre inconnu ignoré : {action!r}.", logging.WARNING)
+                self.noter("ordre_inconnu", logging.WARNING, a=repr(action))
 
     BOUTONS = ("red", "yellow", "blue", "up", "down", "left", "right")
 
@@ -337,36 +361,35 @@ class Moteur:
         for b in reversed(appuis):
             self.envoyer_brut(f"/{b}_button", 0.0)
             time.sleep(0.05)
-        noms = {"red": "Rouge", "yellow": "Jaune", "blue": "Bleu", "up": "Haut", "down": "Bas",
-                "left": "Gauche", "right": "Droite"}
+        noms = textes.BOUTONS.get(self.langue, textes.BOUTONS["fr"])
         with self.verrou:
-            self.noter("Bouton MiniMad : " + " + ".join(noms[b] for b in appuis) + (" (long)" if duree >= 1 else "") + ".")
+            self.noter("bouton_long" if duree >= 1 else "bouton", noms=" + ".join(noms[b] for b in appuis))
 
     def regler_heure(self, horodatage):
         texte = datetime.fromtimestamp(horodatage).strftime("%d/%m/%Y %H:%M:%S")
         if self.simulation:
-            return self.noter(f"(simulation) Heure réglée sur {texte}.")
+            return self.noter("heure_sim", t=texte)
         try:
             subprocess.run(["timedatectl", "set-ntp", "false"], timeout=5)
             subprocess.run(["date", "-s", f"@{int(horodatage)}"], check=True, timeout=5)
             subprocess.run(["hwclock", "-w"], timeout=10)
-            self.noter(f"Heure réglée depuis le téléphone : {texte} (module RTC mis à jour).")
+            self.noter("heure_ok", t=texte)
         except (OSError, subprocess.SubprocessError) as erreur:
-            self.noter(f"Réglage de l'heure impossible : {erreur}", logging.WARNING)
+            self.noter("heure_ko", logging.WARNING, err=erreur)
 
     def redemarrer_minimads(self):
         for m in self.reglages["minimads"]:
             if self.simulation:
-                self.noter(f"(simulation) Redémarrage de {m['nom']}.")
+                self.noter("redemarrage_sim", nom=m["nom"])
                 continue
             cible = f"{self.reglages['ssh_minimad']}@{m['ip']}"
             r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
                                 "-o", "StrictHostKeyChecking=accept-new", cible, "sudo", "reboot"],
                                capture_output=True, text=True, timeout=20)
             if r.returncode in (0, 255) and "denied" not in r.stderr.lower():
-                self.noter(f"{m['nom']} redémarre.")
+                self.noter("redemarre", nom=m["nom"])
             else:
-                self.noter(f"Redémarrage de {m['nom']} impossible : {r.stderr.strip()[:200]}", logging.WARNING)
+                self.noter("redemarrage_ko", logging.WARNING, nom=m["nom"], err=r.stderr.strip()[:200])
         with self.verrou:
             self.boucle = None
             self.sequence_chargee = None
@@ -375,7 +398,7 @@ class Moteur:
     def eteindre(self):
         self.manuel = None
         self.envoyer("eteindre")
-        self.noter("Extinction : MiniMad éteint proprement, puis le Raspberry dans 5 s.")
+        self.noter("extinction")
         if not self.simulation:
             threading.Timer(5, lambda: subprocess.run(["systemctl", "poweroff"])).start()
 
@@ -390,8 +413,8 @@ class Moteur:
                     precedent = self.appareils.get(a["ip"])
                     if precedent is None or precedent["joignable"] != ok:
                         if precedent is not None:
-                            self.noter(f"{a['nom']} ({a['ip']}) {'de nouveau joignable' if ok else 'injoignable'}.",
-                                       logging.INFO if ok else logging.WARNING)
+                            self.noter("joignable" if ok else "injoignable",
+                                       logging.INFO if ok else logging.WARNING, nom=a["nom"], ip=a["ip"])
                         if genre == "MiniMad" and ok and precedent is not None and not precedent["joignable"]:
                             with self.verrou:  # il a redémarré : on attend qu'il soit prêt puis on relance
                                 self.boucle = None
@@ -428,8 +451,10 @@ class Moteur:
             def plage(f):
                 if not f:
                     return None
+                mem = planning.memoire(self.reglages, f["plage"].get("memoire")) or {}
                 return {"debut": f["debut"].isoformat(), "fin": f["fin"].isoformat(),
-                        "nom": f["plage"].get("nom"), "sequence": f["plage"]["sequence"],
+                        "nom": f["plage"].get("nom"), "memoire": f["plage"].get("memoire"),
+                        "nom_memoire": mem.get("nom"), "mode_lecture": f["plage"].get("mode_lecture"),
                         "boucles": f["plage"].get("boucles")}
 
             boucle = None
@@ -475,7 +500,7 @@ class Moteur:
                 self.ordre(json.loads(donnees.decode("utf-8")))
                 self.ecrire_etat()
             except Exception as erreur:  # un ordre mal formé ne doit jamais arrêter le moteur
-                self.noter(f"Ordre refusé : {erreur}", logging.WARNING)
+                self.noter("ordre_refuse", logging.WARNING, err=erreur)
 
     def ecouter_minimad(self):
         """Retour d'état du MiniMad (ce que TouchOSC affiche après SYNC). Lu et affiché, pas encore utilisé."""
@@ -487,7 +512,7 @@ class Moteur:
                 continue
             with self.verrou:
                 if not self.retour:
-                    self.noter(f"Premier retour d'état reçu du MiniMad ({hote}).")
+                    self.noter("premier_retour", hote=hote)
                 self.retour[adresse] = {"valeurs": valeurs, "t": datetime.now().isoformat(timespec="seconds")}
 
     def tourner(self):

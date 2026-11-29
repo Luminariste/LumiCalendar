@@ -5,6 +5,8 @@ import os
 import re
 import tempfile
 
+from .textes import t
+
 DOSSIER_DONNEES = os.environ.get("LUMI_DONNEES", "/var/lib/lumicalendar")
 DOSSIER_RUN = os.environ.get("LUMI_RUN", "/run/lumicalendar")
 PORT_COMMANDES = int(os.environ.get("LUMI_PORT_COMMANDES", "9100"))
@@ -16,6 +18,7 @@ FICHIER_ETAT = os.path.join(DOSSIER_RUN, "etat.json")
 
 
 REGLAGES_DEFAUT = {
+    "langue": "fr",
     "nom_installation": "Un oiseau de passage",
     "minimads": [{"nom": "MiniMad", "ip": "192.168.0.200"}],
     "port_osc": 1111,
@@ -25,16 +28,17 @@ REGLAGES_DEFAUT = {
         {"nom": "PixLite A à H", "ip": "192.168.0.50"},
         {"nom": "PixLite I à P", "ip": "192.168.0.51"},
     ],
-    # Les séquences commencent et finissent par du noir. Seul le volume est réglé par séquence :
-    # la luminosité reste toujours à fond.
+    # Séquences exportées par MadMapper sur le MiniMad (numéro = ordre de l'export, à partir de 0).
+    # Elles commencent et finissent par du noir.
     "sequences": [
-        {"index": 0, "nom": "Séquence principale", "duree": 418.1, "volume": 0.8},
+        {"index": 0, "nom": "Séquence principale", "duree": 418.1},
     ],
-    # Mode de lecture choisi dans la fenêtre d'export MadMapper (voir MODES_LECTURE).
-    # Utilisé quand une plage ne change pas le mode.
-    "mode_export": 3,
+    # Mémoires : une séquence + un niveau audio. Les plages et le Play pointent vers une mémoire.
+    # La luminosité n'est jamais envoyée (toujours à fond).
+    "memoires": [
+        {"id": "m0", "nom": "Soirée", "sequence": 0, "volume": 1.0},
+    ],
     "attente_demarrage_minimad": 90,
-    "envoyer_volume": True,
     "charger_a_chaque_boucle": False,
     "commandes": {
         "charger": [["/media_index", "{index}"]],
@@ -59,23 +63,24 @@ REGLAGES_DEFAUT = {
             "debut": "17:30",
             "boucles": 39,
             "pause": 0,
-            "sequence": 0,
-            "mode_lecture": None,
+            "memoire": "m0",
+            "mode_lecture": 3,
             "active": True,
             "eteint": False,
         }
     ],
 }
 
-# Liste « Playback mode » de la fenêtre d'export MadMapper, dans l'ordre (guide garageCube
-# « My first MiniMad video export » ; /playback_mode/1 = répéter la liste, confirmé par le guide MiniMad).
+# Les 5 modes « Playback mode » de MadMapper pour le MiniMad, dans l'ordre de la liste
+# (/playback_mode/N). Le MiniMad garde le dernier mode reçu.
+# seul et liste servent seulement au comptage des boucles :
 # seul : le MiniMad enchaîne lui-même ; liste : une boucle = toute la liste des séquences.
 MODES_LECTURE = {
-    0: {"nom": "Séquence en boucle", "madmapper": "Play media in loop", "seul": True, "liste": False},
-    1: {"nom": "Liste en boucle", "madmapper": "Repeat media list", "seul": True, "liste": True},
-    2: {"nom": "Liste en boucle, ordre aléatoire", "madmapper": "Repeat media list randomly", "seul": True, "liste": True},
-    3: {"nom": "Une fois puis noir", "madmapper": "Play media once and blackout", "seul": False, "liste": False},
-    4: {"nom": "Une fois puis image figée", "madmapper": "Play media once and freeze", "seul": False, "liste": False},
+    0: {"nom": "Play media in loop", "seul": True, "liste": False},
+    1: {"nom": "Repeat media list", "seul": True, "liste": True},
+    2: {"nom": "Repeat media list randomly", "seul": True, "liste": True},
+    3: {"nom": "Play media once and blackout", "seul": False, "liste": False},
+    4: {"nom": "Play media once and freeze", "seul": False, "liste": False},
 }
 
 HEURE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -110,15 +115,30 @@ def lire_json(chemin, defaut=None):
 
 
 def completer(reglages):
-    """Ajoute les clés manquantes (fichier ancien ou incomplet)."""
+    """Ajoute les clés manquantes (fichier ancien ou incomplet) et convertit l'ancien format."""
+    reglages = copy.deepcopy(reglages or {})
+    if "memoires" not in reglages and reglages.get("sequences"):
+        # v2.2 : le volume était sur la séquence. Une mémoire par séquence, les plages pointent dessus.
+        reglages["memoires"] = [{"id": f"m{s['index']}", "nom": s.get("nom", f"Séquence {s['index']}"),
+                                 "sequence": s["index"],
+                                 "volume": 1.0 if s.get("volume") is None else s["volume"]}
+                                for s in reglages["sequences"]]
+        for p in reglages.get("plages", []):
+            if not p.get("memoire") and "sequence" in p:
+                p["memoire"] = f"m{p['sequence']}"
+            if p.get("mode_lecture") is None:
+                p["mode_lecture"] = reglages.get("mode_export", 3)
     resultat = copy.deepcopy(REGLAGES_DEFAUT)
-    for cle, valeur in (reglages or {}).items():
+    for cle, valeur in reglages.items():
         if cle == "commandes" and isinstance(valeur, dict):
             resultat["commandes"].update(valeur)
-        elif cle == "plages":
-            resultat["plages"] = valeur
         else:
             resultat[cle] = valeur
+    for cle in ("mode_export", "modes_lecture", "envoyer_volume", "pause_entre_boucles"):
+        resultat.pop(cle, None)
+    for s in resultat["sequences"]:
+        s.pop("volume", None)
+        s.pop("luminosite", None)
     return resultat
 
 
@@ -130,58 +150,63 @@ class ErreurReglages(ValueError):
     pass
 
 
-def _nombre(valeur, nom, mini=None, maxi=None, vide_ok=False):
-    if valeur is None and vide_ok:
-        return None
+def _nombre(langue, valeur, nom, mini=None, maxi=None):
     if isinstance(valeur, bool) or not isinstance(valeur, (int, float)):
-        raise ErreurReglages(f"{nom} doit être un nombre.")
+        raise ErreurReglages(t(langue, "err_nombre", nom=nom))
     if (mini is not None and valeur < mini) or (maxi is not None and valeur > maxi):
-        raise ErreurReglages(f"{nom} doit être entre {mini} et {maxi}.")
+        raise ErreurReglages(t(langue, "err_borne", nom=nom, mini=mini, maxi=maxi))
     return valeur
 
 
 def valider(reglages):
     """Vérifie les réglages et renvoie une version complétée, ou lève ErreurReglages."""
     r = completer(reglages)
+    if r["langue"] not in ("fr", "en"):
+        raise ErreurReglages(t("fr", "err_langue"))
+    L = r["langue"]
     for liste in ("minimads", "pixlites"):
         for appareil in r[liste]:
             if not IP.match(str(appareil.get("ip", ""))):
-                raise ErreurReglages(f"Adresse IP invalide : {appareil.get('ip')!r}.")
+                raise ErreurReglages(t(L, "err_ip", ip=repr(appareil.get("ip"))))
     if not r["minimads"]:
-        raise ErreurReglages("Il faut au moins un MiniMad.")
-    _nombre(r["port_osc"], "Le port OSC", 1, 65535)
+        raise ErreurReglages(t(L, "err_minimad"))
+    _nombre(L, r["port_osc"], t(L, "champ_port"), 1, 65535)
     index_vus = set()
     for s in r["sequences"]:
-        _nombre(s.get("index"), "L'index de séquence", 0, 999)
+        _nombre(L, s.get("index"), t(L, "champ_index"), 0, 999)
         if s["index"] in index_vus:
-            raise ErreurReglages(f"Deux séquences ont l'index {s['index']}.")
+            raise ErreurReglages(t(L, "err_index_double", i=s["index"]))
         index_vus.add(s["index"])
-        _nombre(s.get("duree"), f"La durée de « {s.get('nom')} »", 1, 86400)
-        s["volume"] = _nombre(s.get("volume"), "Le volume", 0, 1, vide_ok=True)
-        s.pop("luminosite", None)
         s.setdefault("nom", f"Séquence {s['index']}")
-    _nombre(r["attente_demarrage_minimad"], "L'attente au démarrage", 0, 600)
-    if r["mode_export"] not in MODES_LECTURE:
-        raise ErreurReglages("Mode de lecture de l'export inconnu.")
-    r.pop("modes_lecture", None)
+        _nombre(L, s.get("duree"), t(L, "champ_duree", nom=s["nom"]), 1, 86400)
+    ids = set()
+    for m in r["memoires"]:
+        m.setdefault("id", os.urandom(4).hex())
+        m.setdefault("nom", m["id"])
+        ids.add(m["id"])
+        if m.get("sequence") not in index_vus:
+            raise ErreurReglages(t(L, "err_memoire_sequence", nom=m["nom"]))
+        _nombre(L, m.get("volume"), t(L, "champ_volume", nom=m["nom"]), 0, 1)
+    _nombre(L, r["attente_demarrage_minimad"], t(L, "champ_attente"), 0, 600)
     for p in r["plages"]:
+        nom = p.get("nom")
         if not p.get("eteint"):
             if not HEURE.match(str(p.get("debut", ""))):
-                raise ErreurReglages(f"Heure invalide : {p.get('debut')!r} (format 17:30).")
-            p["boucles"] = int(_nombre(p.get("boucles", 1), f"Le nombre de boucles de « {p.get('nom')} »", 1, 10000))
-            p["pause"] = _nombre(p.get("pause", 0), f"La pause de « {p.get('nom')} »", 0, 3600)
-            if p.get("sequence") not in index_vus:
-                raise ErreurReglages(f"La plage « {p.get('nom')} » utilise une séquence qui n'existe pas.")
-            if p.get("mode_lecture") is not None and p["mode_lecture"] not in MODES_LECTURE:
-                raise ErreurReglages(f"La plage « {p.get('nom')} » utilise un mode de lecture qui n'existe pas.")
-            p.setdefault("mode_lecture", None)
-            p.pop("fin", None)
-            p.pop("fin_mode", None)
+                raise ErreurReglages(t(L, "err_heure", h=repr(p.get("debut"))))
+            p["boucles"] = int(_nombre(L, p.get("boucles", 1), t(L, "champ_boucles", nom=nom), 1, 10000))
+            p["pause"] = _nombre(L, p.get("pause", 0), t(L, "champ_pause", nom=nom), 0, 3600)
+            if p.get("memoire") not in ids:
+                raise ErreurReglages(t(L, "err_plage_memoire", nom=nom))
+            p.setdefault("mode_lecture", 3)
+            if p["mode_lecture"] not in MODES_LECTURE:
+                raise ErreurReglages(t(L, "err_plage_mode", nom=nom))
+        for cle in ("fin", "fin_mode", "sequence"):
+            p.pop(cle, None)
         if p.get("date"):
             if not DATE.match(str(p["date"])):
-                raise ErreurReglages(f"Date invalide : {p['date']!r}.")
+                raise ErreurReglages(t(L, "err_date", d=repr(p["date"])))
         elif not p.get("jours"):
-            raise ErreurReglages(f"La plage « {p.get('nom')} » n'a ni jour ni date.")
+            raise ErreurReglages(t(L, "err_jours", nom=nom))
         p.setdefault("active", True)
         p.setdefault("id", os.urandom(4).hex())
     return r

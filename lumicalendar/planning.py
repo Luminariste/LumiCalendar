@@ -19,25 +19,30 @@ def plages_du_jour(reglages, date):
     return [p for p in retenues if not p.get("eteint")]
 
 
-def mode_plage(reglages, plage):
+def mode(index):
     from .commun import MODES_LECTURE
-    index = plage.get("mode_lecture")
-    if index is None:
-        index = reglages.get("mode_export", 3)
     return MODES_LECTURE.get(index, MODES_LECTURE[3])
 
 
-def duree_boucle(reglages, plage):
-    """Une boucle = la séquence, ou toute la liste des séquences dans les modes « liste »."""
-    if mode_plage(reglages, plage)["liste"]:
+def mode_plage(reglages, plage):
+    return mode(plage.get("mode_lecture", 3))
+
+
+def duree_boucle(reglages, ident_memoire, index_mode):
+    """Une boucle = la séquence de la mémoire, ou toute la liste des séquences dans les modes « liste »."""
+    if mode(index_mode)["liste"]:
         return sum(float(s["duree"]) for s in reglages.get("sequences", []))
-    seq = sequence(reglages, plage.get("sequence"))
+    seq = sequence_de(reglages, ident_memoire)
     return float(seq["duree"]) if seq else 0.0
+
+
+def duree_plage(reglages, plage):
+    return duree_boucle(reglages, plage.get("memoire"), plage.get("mode_lecture", 3))
 
 
 def fin_prevue(reglages, plage, debut):
     """Fin de la dernière boucle : début + boucles × durée + (boucles − 1) × pause."""
-    duree = duree_boucle(reglages, plage)
+    duree = duree_plage(reglages, plage)
     n = int(plage.get("boucles", 1))
     return debut + timedelta(seconds=n * duree + (n - 1) * float(plage.get("pause", 0)))
 
@@ -71,3 +76,16 @@ def sequence(reglages, index):
         if s.get("index") == index:
             return s
     return None
+
+
+def memoire(reglages, ident):
+    for m in reglages.get("memoires", []):
+        if m.get("id") == ident:
+            return m
+    return None
+
+
+def sequence_de(reglages, ident):
+    """Séquence vers laquelle pointe une mémoire."""
+    m = memoire(reglages, ident)
+    return sequence(reglages, m["sequence"]) if m else None

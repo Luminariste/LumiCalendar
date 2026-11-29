@@ -22,7 +22,8 @@ def reglages(*plages, **autres):
 
 
 def plage(**k):
-    p = {"nom": "P", "jours": list(range(7)), "debut": "17:30", "boucles": 10, "pause": 0, "sequence": 0}
+    p = {"nom": "P", "jours": list(range(7)), "debut": "17:30", "boucles": 10, "pause": 0, "memoire": "m0",
+         "mode_lecture": 3}
     p.update(k)
     return p
 
@@ -61,7 +62,7 @@ class TestPlanning(unittest.TestCase):
         with self.assertRaises(commun.ErreurReglages):
             reglages(plage(debut="25:00"))
         with self.assertRaises(commun.ErreurReglages):
-            reglages(plage(sequence=9))
+            reglages(plage(memoire="inconnue"))
         with self.assertRaises(commun.ErreurReglages):
             reglages(plage(mode_lecture=7))
 
@@ -70,6 +71,29 @@ class TestPlanning(unittest.TestCase):
             {"index": 0, "nom": "A", "duree": 100}, {"index": 1, "nom": "B", "duree": 50}])
         f = planning.fenetres_du_jour(r, date(2026, 11, 30))[0]
         self.assertEqual((f["fin"] - f["debut"]).total_seconds(), 300)
+
+    def test_conversion_ancien_format(self):
+        # v2.2 : volume sur la séquence, plage.sequence, mode_export
+        r = commun.valider({"sequences": [{"index": 0, "nom": "A", "duree": 100, "volume": 0.7},
+                                          {"index": 1, "nom": "B", "duree": 50, "volume": None}],
+                            "mode_export": 0, "plages": [plage(memoire=None, mode_lecture=None, sequence=1)]})
+        self.assertEqual(r["memoires"][0], {"id": "m0", "nom": "A", "sequence": 0, "volume": 0.7})
+        self.assertEqual(r["memoires"][1]["volume"], 1.0)
+        self.assertEqual(r["plages"][0]["memoire"], "m1")
+        self.assertEqual(r["plages"][0]["mode_lecture"], 0)
+        self.assertNotIn("mode_export", r)
+        self.assertNotIn("volume", r["sequences"][0])
+
+    def test_deux_memoires_une_sequence(self):
+        r = reglages(plage(memoire="fort", debut="20:00", boucles=2), plage(memoire="doux", debut="21:00", boucles=2),
+                     memoires=[{"id": "fort", "nom": "Fort", "sequence": 0, "volume": 1.0},
+                               {"id": "doux", "nom": "Doux", "sequence": 0, "volume": 0.7}])
+        f = planning.fenetre_active(r, datetime(2026, 11, 30, 21, 5))
+        self.assertEqual(planning.memoire(r, f["plage"]["memoire"])["volume"], 0.7)
+
+    def test_erreur_en_anglais(self):
+        with self.assertRaisesRegex(commun.ErreurReglages, "Invalid time"):
+            reglages(plage(debut="25:00"), langue="en")
 
 
 class TestOSC(unittest.TestCase):
@@ -85,9 +109,11 @@ class TestMoteur(unittest.TestCase):
         self.recepteur.bind(("127.0.0.1", 0))
         self.recepteur.settimeout(0.2)
         r = commun.completer({"sequences": [
-            {"index": 1, "nom": "Courte", "duree": 1, "volume": 0.6, "luminosite": None},
-            {"index": 2, "nom": "Autre", "duree": 1, "volume": 0.3, "luminosite": None}],
-            "plages": [], "pause_entre_boucles": 0})
+            {"index": 1, "nom": "Courte", "duree": 1}, {"index": 2, "nom": "Autre", "duree": 1}],
+            "memoires": [{"id": "a", "nom": "Courte 60", "sequence": 1, "volume": 0.6},
+                         {"id": "b", "nom": "Autre 30", "sequence": 2, "volume": 0.3},
+                         {"id": "c", "nom": "Courte 90", "sequence": 1, "volume": 0.9}],
+            "plages": []})
         commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
         if os.path.exists(commun.FICHIER_NIVEAUX):
             os.unlink(commun.FICHIER_NIVEAUX)
@@ -111,7 +137,7 @@ class TestMoteur(unittest.TestCase):
             time.sleep(0.05)
 
     def test_play_continu_pause_stop(self):
-        self.m.ordre({"action": "play", "sequence": 1})
+        self.m.ordre({"action": "play", "memoire": "a"})
         self.tourner(2.4)
         self.m.ordre({"action": "pause"})
         self.tourner(1.2)  # en pause : pas de relance
@@ -125,14 +151,23 @@ class TestMoteur(unittest.TestCase):
         self.assertEqual(adresses.count("/master_audio_level"), 1)
         self.assertIsNone(self.m.manuel)
 
-    def test_volume_par_sequence(self):
-        self.m.ordre({"action": "play", "sequence": 1})
-        self.m.ordre({"action": "play", "sequence": 2})
+    def test_volume_par_memoire(self):
+        self.m.ordre({"action": "play", "memoire": "a"})
+        self.m.ordre({"action": "play", "memoire": "b"})
+        self.m.ordre({"action": "play", "memoire": "c"})  # même séquence que « a », autre volume
         msgs = self.recus()
-        self.assertIn(("/master_audio_level", [0.6]), msgs)
-        self.assertIn(("/master_audio_level", [0.3]), msgs)
-        self.assertIn(("/media_index", [2]), msgs)
-        self.assertFalse(any(a == "/master_luminosity" for a, _ in msgs))
+        self.assertEqual([v for a, v in msgs if a == "/master_audio_level"], [[0.6], [0.3], [0.9]])
+        self.assertEqual([v for a, v in msgs if a == "/media_index"], [[1], [2], [1]])
+        self.assertFalse(any(a.startswith("/master_luminosity") for a, _ in msgs))
+        self.assertFalse(any(a.startswith("/playback_mode") for a, _ in msgs))  # Play ne change pas le mode
+
+    def test_journal_en_anglais(self):
+        r = commun.lire_reglages()
+        r["langue"] = "en"
+        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
+        self.m.recharger_si_modifie()
+        self.m.ordre({"action": "play", "memoire": "a"})
+        self.assertIn("Loop started: “Courte 60”", self.m.evenements[-1]["texte"])
 
     def test_boutons(self):
         self.m.appuyer({"appuis": ["yellow", "red"], "duree": 0.1})
@@ -140,16 +175,16 @@ class TestMoteur(unittest.TestCase):
                                         ("/red_button", [0.0]), ("/yellow_button", [0.0])])
 
     def test_play_apres_stop(self):
-        self.m.ordre({"action": "play", "sequence": 1})
+        self.m.ordre({"action": "play", "memoire": "a"})
         self.m.ordre({"action": "stop"})
         self.recus()
-        self.m.ordre({"action": "play", "sequence": 1})
+        self.m.ordre({"action": "play", "memoire": "a"})
         self.assertEqual([a for a, _ in self.recus()], ["/replay", "/play"])
 
     def ecrire_plage(self, **k):
         maintenant = datetime.now()
         r = commun.lire_reglages()
-        r["plages"] = [plage(debut=maintenant.strftime("%H:%M"), sequence=1, **k)]
+        r["plages"] = [plage(debut=maintenant.strftime("%H:%M"), **dict({"memoire": "a"}, **k))]
         commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
         if maintenant.second > 55:
             self.skipTest("trop près d'un changement de minute")
@@ -171,6 +206,22 @@ class TestMoteur(unittest.TestCase):
         self.assertIn("/playback_mode/0", adresses)
         self.assertEqual(adresses.count("/replay"), 1)  # le MiniMad boucle seul ensuite
         self.assertGreaterEqual(self.m.plage_en_cours["jouees"] - 1, 2 - 1)
+
+    def test_mode_envoye_seulement_s_il_change(self):
+        self.ecrire_plage(boucles=500, mode_lecture=3)
+        self.tourner(0.3)
+        self.m.plage_en_cours = None  # nouvelle plage, même mode
+        self.tourner(0.3)
+        adresses = [a for a, _ in self.recus()]
+        self.assertEqual(adresses.count("/playback_mode/3"), 1)
+
+    def test_play_suit_le_dernier_mode(self):
+        self.m.appliquer_mode(0)  # dernier mode envoyé : le MiniMad boucle seul
+        self.recus()
+        self.m.ordre({"action": "play", "memoire": "a"})
+        self.tourner(2.5)
+        self.assertEqual([a for a, _ in self.recus()].count("/replay"), 1)
+        self.assertGreaterEqual(self.m.evenements[-1]["texte"].count("Courte 60"), 1)
 
 
 if __name__ == "__main__":

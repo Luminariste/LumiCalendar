@@ -2,12 +2,13 @@
 
 Planning et pilotage d'un **MiniMad Light** (garageCube) depuis un Raspberry Pi, pour les œuvres lumière et son de Luminariste.
 
-- Plages par jour ou par date : heure de début, nombre de boucles, pause entre boucles, séquence et mode de lecture du MiniMad. L'heure de fin prévue est calculée et affichée (ou on donne une heure de fin et il calcule le nombre de boucles).
+- **Mémoires** : une mémoire = une séquence du MiniMad + un niveau audio. Plusieurs mémoires peuvent pointer vers la même séquence (ex. « Oiseaux fort » de 20 h à 21 h, puis « Oiseaux doux » à 70 %).
+- Plages par jour ou par date : heure de début, mémoire, mode de lecture du MiniMad, nombre de boucles, pause entre boucles. L'heure de fin prévue est calculée et affichée. Chaque plage s'active ou se désactive d'un geste sur la page Planning.
 - **Ne coupe jamais une boucle** : après la dernière boucle, il met le MiniMad en Stop (retour au début de la séquence, qui est noir, puis pause).
-- Commande manuelle simple : **Play, Pause, Stop** et volume. Play joue en boucle jusqu'au Stop, avant le planning.
-- **Un volume par séquence**, envoyé une seule fois au lancement. La luminosité n'est jamais touchée (toujours à fond).
+- Commande manuelle simple : **Play, Pause, Stop** et volume. Play joue la mémoire choisie en boucle jusqu'au Stop, avant le planning.
+- Le volume de la mémoire est envoyé une seule fois au lancement, seulement s'il change. La luminosité n'est jamais touchée (toujours à fond).
 - L'écran d'état affiche la boucle en cours, le nombre de boucles restantes et la fin prévue.
-- Page web pour smartphone, sans internet, sur le wifi de l'installation.
+- Page web pour smartphone, sans internet, sur le wifi de l'installation. En français ou en anglais (Réglages → Affichage).
 - Tient l'heure sans internet (module RTC), redémarre seul en cas de plantage ou de coupure de courant.
 
 ## Essayer l'interface sans Raspberry
@@ -89,32 +90,32 @@ Sur site, l'interface est à **http://192.168.0.150** depuis le wifi de l'instal
 
 - Chaque séquence commence et finit par du noir, avec ses fondus intégrés (lumière et son). Pas besoin de séquence noire à part.
 - **Stop** = `/replay` puis `/pause` : le MiniMad revient sur le noir du début et attend. Le Play suivant (`/play`) repart proprement, au bon moment.
-- Mesure la durée exacte de chaque séquence et saisis-la dans **Séquences** : elle sert à compter les boucles et à calculer la fin.
+- Mesure la durée exacte de chaque séquence et saisis-la dans **Mémoires → Séquences du MiniMad** : elle sert à compter les boucles et à calculer la fin.
 - LumiCalendar n'envoie pas de rampes OSC : chaque changement de volume ou de mode écrit sur la carte SD du MiniMad. Il n'envoie donc un volume ou un mode que s'il change.
 
 ### Modes de lecture
 
-La fenêtre d'export MadMapper propose 5 modes, dans cet ordre (guide garageCube « My first MiniMad video export » ; le guide MiniMad confirme `/playback_mode/1` = répéter la liste) :
+Ce sont les 5 modes « Playback mode » de MadMapper, dans l'ordre de la liste (`/playback_mode/N`) :
 
-| N° | MadMapper | Ce que fait LumiCalendar |
-|---|---|---|
-| 0 | Play media in loop | Le MiniMad répète la séquence seul. LumiCalendar compte les boucles et fait Stop à la fin. |
-| 1 | Repeat media list | Toute la liste en boucle. Une boucle = toute la liste (somme des durées). |
-| 2 | Repeat media list randomly | Pareil, dans le désordre. |
-| 3 | Play media once and blackout | LumiCalendar relance chaque boucle (`/replay`). |
-| 4 | Play media once and freeze | Pareil ; l'image figée est noire si la séquence finit au noir. |
+| N° | Mode |
+|---|---|
+| 0 | Play media in loop |
+| 1 | Repeat media list |
+| 2 | Repeat media list randomly |
+| 3 | Play media once and blackout |
+| 4 | Play media once and freeze |
 
-Dans **Séquences**, indique le mode choisi à l'export. Chaque plage peut garder ce mode ou en imposer un autre à son début (`/playback_mode/N`, envoyé seulement s'il change car il écrit sur la carte SD). Décoche « Start with last played media » à l'export.
+Le MiniMad garde le dernier mode reçu : chaque plage dit son mode, et LumiCalendar ne l'envoie à son début que s'il est différent du dernier envoyé (c'est une écriture sur la carte SD). Play utilise le mode en cours, affiché dans État. Pour le comptage, LumiCalendar relance chaque boucle (`/replay`) en modes 3 et 4, et laisse le MiniMad enchaîner seul en modes 0, 1 et 2 ; en modes 1 et 2, une boucle = toute la liste.
 
-## Volume par séquence
+## Mémoires et volume
 
-Dans l'onglet **État**, carte Commande :
+Dans l'onglet **Mémoires** : les séquences du MiniMad (numéro, nom, durée) et les mémoires (nom, séquence, volume). Les plages et le Play pointent vers une mémoire.
 
-1. Choisis la séquence, **Play**.
+Pour trouver le bon volume, dans **État**, carte Commande :
+
+1. Choisis la mémoire, **Play**.
 2. Ajuste le volume (curseur ou boutons −5 / +1…). Le volume part quand tu lâches le curseur.
-3. **Garder ce volume pour la séquence**.
-
-À chaque lancement, LumiCalendar envoie le volume de la séquence **seulement s'il est différent** du dernier envoyé. Laisse le volume vide dans **Séquences** pour ne pas y toucher.
+3. **Garder ce volume dans la mémoire**.
 
 ## Ce que nous apprend le modèle TouchOSC
 
@@ -139,9 +140,9 @@ Tout ce qui en dépend se règle dans l'interface, sans toucher au code :
 | Test | Réglage concerné |
 |---|---|
 | `/media_index` lance-t-il la lecture tout de suite ? `/replay` relance-t-il après la fin ? | Réglages → « Recharger la séquence à chaque boucle », ou Avancé |
-| `/playback_mode/N` suit-il bien l'ordre de la liste MadMapper ? | Séquences → mode de l'export, plage → mode |
+| `/playback_mode/N` suit-il bien l'ordre de la liste MadMapper ? | Plage → mode de lecture |
 | Combien de temps met le MiniMad à démarrer ? | Réglages → Attente au démarrage (90 s par défaut) |
-| La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Séquences → durée, plage → pause entre boucles |
+| La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Mémoires → durée de la séquence, plage → pause entre boucles |
 | `/replay` puis `/pause` donne-t-il bien un noir propre ? | Réglages → Avancé (commande « stop ») |
 | Le bouton SYNC de LumiCalendar reçoit-il un retour ? Lequel ? | Rien à régler : dis-moi ce qui s'affiche |
 

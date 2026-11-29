@@ -9,17 +9,24 @@
   const clone = o => JSON.parse(JSON.stringify(o));
 
   const debutDemo = new Date(Date.now() - 16 * 60000);
+  let langueNav = "fr";
+  try { langueNav = localStorage.getItem("lumi-langue") || ((navigator.language || "fr").startsWith("fr") ? "fr" : "en"); } catch (e) { /* stockage indisponible */ }
   let R = {
+    langue: langueNav === "en" ? "en" : "fr",
     nom_installation: "Un oiseau de passage (démo)",
     minimads: [{ nom: "MiniMad", ip: "192.168.0.200" }],
     port_osc: 1111, port_retour: 9000,
     pixlites: [{ nom: "PixLite A à H", ip: "192.168.0.50" }, { nom: "PixLite I à P", ip: "192.168.0.51" }],
     sequences: [
-      { index: 0, nom: "Oiseaux, version soir", duree: 418.1, volume: 0.8 },
-      { index: 1, nom: "Oiseaux, version douce", duree: 240, volume: 0.55 },
+      { index: 0, nom: "Oiseaux", duree: 418.1 },
+      { index: 1, nom: "Oiseaux, version douce", duree: 240 },
     ],
-    mode_export: 3,
-    attente_demarrage_minimad: 90, envoyer_volume: true, charger_a_chaque_boucle: false,
+    memoires: [
+      { id: "fort", nom: "Oiseaux fort", sequence: 0, volume: 1 },
+      { id: "doux", nom: "Oiseaux plus doux", sequence: 0, volume: 0.7 },
+      { id: "nuit", nom: "Version de nuit", sequence: 1, volume: 0.5 },
+    ],
+    attente_demarrage_minimad: 90, charger_a_chaque_boucle: false,
     commandes: {
       charger: [["/media_index", "{index}"]], lancer: [["/replay"]], play: [["/play"]], pause: [["/pause"]],
       stop: [["/replay"], ["/pause"]], volume: [["/master_audio_level", "{valeur}"]],
@@ -27,24 +34,53 @@
     },
     ssh_minimad: "pi",
     plages: [
-      { id: "demo", nom: "Démo en cours", jours: [0, 1, 2, 3, 4, 5, 6], date: null, debut: hm(debutDemo), boucles: 12, pause: 0, sequence: 0, mode_lecture: null, active: true, eteint: false },
-      { id: "semaine", nom: "Soirée", jours: [0, 1, 2, 3], date: null, debut: "17:30", boucles: 47, pause: 0, sequence: 0, mode_lecture: null, active: true, eteint: false },
-      { id: "we", nom: "Week-end", jours: [4, 5], date: null, debut: "18:00", boucles: 12, pause: 0, sequence: 0, mode_lecture: 1, active: true, eteint: false },
-      { id: "noel", nom: "Noël", jours: [], date: `${new Date().getFullYear()}-12-24`, debut: "17:30", boucles: 1, pause: 0, sequence: 0, mode_lecture: null, active: true, eteint: true },
+      { id: "demo", nom: "Démo en cours", jours: [0, 1, 2, 3, 4, 5, 6], date: null, debut: hm(debutDemo), boucles: 12, pause: 0, memoire: "fort", mode_lecture: 3, active: true, eteint: false },
+      { id: "soir", nom: "Début de soirée", jours: [0, 1, 2, 3], date: null, debut: "20:00", boucles: 8, pause: 0, memoire: "fort", mode_lecture: 3, active: true, eteint: false },
+      { id: "tard", nom: "Après 21 h", jours: [0, 1, 2, 3], date: null, debut: "21:00", boucles: 17, pause: 0, memoire: "doux", mode_lecture: 3, active: true, eteint: false },
+      { id: "we", nom: "Week-end", jours: [4, 5, 6], date: null, debut: "18:00", boucles: 20, pause: 5, memoire: "nuit", mode_lecture: 0, active: false, eteint: false },
+      { id: "noel", nom: "Noël", jours: [], date: `${new Date().getFullYear()}-12-24`, debut: "17:30", boucles: 1, pause: 0, memoire: "fort", mode_lecture: 3, active: true, eteint: true },
     ],
   };
+  const MODES = { 0: { nom: "Play media in loop", seul: true, liste: false }, 1: { nom: "Repeat media list", seul: true, liste: true },
+    2: { nom: "Repeat media list randomly", seul: true, liste: true }, 3: { nom: "Play media once and blackout", seul: false, liste: false },
+    4: { nom: "Play media once and freeze", seul: false, liste: false } };
+  const TXT = {
+    demarre: ["Moteur LumiCalendar démarré (démonstration dans le navigateur).", "LumiCalendar engine started (demo in the browser)."],
+    volume_memoire: ["Volume {pct} % pour « {nom} ».", "Volume {pct}% for “{nom}”."],
+    volume_manuel: ["Volume : {pct} % (manuel).", "Volume: {pct}% (manual)."],
+    mode_envoye: ["Mode de lecture envoyé au MiniMad : {mode}.", "Playback mode sent to the MiniMad: {mode}."],
+    boucle_manuel: ["Boucle lancée : « {nom} » (Play, jusqu'au Stop).", "Loop started: “{nom}” (Play, until Stop)."],
+    boucle_n: ["Boucle {n} sur {total} : « {nom} ».", "Loop {n} of {total}: “{nom}”."],
+    stop_fin_plage: ["Stop : fin de la plage « {nom} », dernière boucle terminée.", "Stop: end of time slot “{nom}”, last loop finished."],
+    stop_fin: ["Stop : fin de plage, dernière boucle terminée.", "Stop: end of time slot, last loop finished."],
+    stop_interface: ["Stop demandé depuis l'interface.", "Stop requested from the interface."],
+    stop_suspendu: ["Stop demandé depuis l'interface : plage suspendue jusqu'à {h}.", "Stop requested from the interface: time slot suspended until {h}."],
+    reprise_plage: ["Reprise de la plage « {nom} » en cours.", "Resuming time slot “{nom}” in progress."],
+    reprise_pause: ["Play : reprise après la pause.", "Play: resumed after pause."],
+    continue_manuel: ["Play : la lecture continue jusqu'au Stop.", "Play: playback continues until Stop."],
+    pause: ["Pause.", "Pause."],
+    planning_repris: ["Planning repris.", "Schedule resumed."],
+    sync: ["Demande d'état envoyée au MiniMad (SYNC).", "Status request sent to the MiniMad (SYNC)."],
+    bouton: ["Bouton MiniMad : {noms}.", "MiniMad button: {noms}."],
+    bouton_long: ["Bouton MiniMad : {noms} (long).", "MiniMad button: {noms} (long)."],
+    heure: ["(démo) Heure réglée sur {t}.", "(demo) Clock set to {t}."],
+    redemarrage: ["(démo) Redémarrage du MiniMad.", "(demo) Restarting the MiniMad."],
+    extinction: ["(démo) Extinction : MiniMad puis Raspberry.", "(demo) Shutdown: MiniMad then Raspberry."],
+    reglages_recharges: ["Réglages rechargés. Une boucle en cours n'est pas coupée.", "Settings reloaded. A loop in progress is not cut."],
+    err_memoire: ["La plage « {nom} » utilise une mémoire qui n'existe pas.", "Time slot “{nom}” uses a memory that does not exist."],
+  };
+  const BOUTONS = { fr: { red: "Rouge", yellow: "Jaune", blue: "Bleu", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" },
+    en: { red: "Red", yellow: "Yellow", blue: "Blue", up: "Up", down: "Down", left: "Left", right: "Right" } };
+  const tx = (cle, p = {}) => { let s = TXT[cle][R.langue === "en" ? 1 : 0]; for (const k in p) s = s.split("{" + k + "}").join(p[k]); return s; };
   const evenements = [];
-  const noter = (texte, alerte) => { evenements.push({ t: iso(new Date()), texte, alerte: !!alerte }); if (evenements.length > 60) evenements.shift(); };
+  const noter = (cle, p, alerte) => { evenements.push({ t: iso(new Date()), texte: tx(cle, p), alerte: !!alerte }); if (evenements.length > 60) evenements.shift(); };
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
   let boucle = null, pauseDepuis = null, manuel = null, suspendu = null, plageEnCours = null, chargee = null, stoppe = false;
-  const niveaux = {};
+  const niveaux = { mode_lecture: 3, volume: 1 };
   let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
-  const MODES = { 0: { nom: "Séquence en boucle", seul: true, liste: false }, 1: { nom: "Liste en boucle", seul: true, liste: true },
-    2: { nom: "Liste en boucle, ordre aléatoire", seul: true, liste: true }, 3: { nom: "Une fois puis noir", seul: false, liste: false },
-    4: { nom: "Une fois puis image figée", seul: false, liste: false } };
-  const modePlage = p => MODES[p.mode_lecture ?? R.mode_export ?? 3];
-  const dureeBoucle = p => modePlage(p).liste ? R.sequences.reduce((t, x) => t + x.duree, 0) : (seq(p.sequence) || { duree: 0 }).duree;
+  const mem = id => R.memoires.find(m => m.id === id);
+  const dureeBoucle = (memId, mode) => MODES[mode]?.liste ? R.sequences.reduce((t, x) => t + x.duree, 0) : (seq((mem(memId) || {}).sequence) || { duree: 0 }).duree;
 
   function fenetres(jour) {
     const plages = R.plages.filter(p => p.active !== false);
@@ -53,7 +89,7 @@
     return retenues.filter(p => !p.eteint).map(p => {
       const [h1, m1] = p.debut.split(":").map(Number), n = p.boucles;
       const debut = new Date(jour.getFullYear(), jour.getMonth(), jour.getDate(), h1, m1);
-      const fin = new Date(debut.getTime() + (dureeBoucle(p) * n + (n - 1) * (p.pause || 0)) * 1000);
+      const fin = new Date(debut.getTime() + (dureeBoucle(p.memoire, p.mode_lecture) * n + (n - 1) * (p.pause || 0)) * 1000);
       return { debut, fin, plage: p };
     }).sort((a, b) => a.debut - b.debut);
   }
@@ -66,12 +102,17 @@
     for (let n = 0; n <= 14; n++) for (const f of fenetres(jourDecale(t, n))) if (f.debut > t) return f;
     return null;
   }
+  function appliquerMode(i) {
+    if (i == null || niveaux.mode_lecture === i) return;
+    osc(`/playback_mode/${i}`); niveaux.mode_lecture = i; noter("mode_envoye", { mode: `${i} · ${MODES[i].nom}` });
+  }
 
-  function lancer(s, origine, pause = 0, numero = null, total = null, auto = false, duree = null) {
+  function lancer(m, origine, pause = 0, numero = null, total = null, auto = false, duree = null) {
+    const s = seq(m.sequence);
     if (!auto) {
-      if (R.envoyer_volume && s.volume != null && niveaux.volume !== s.volume) {
-        osc("/master_audio_level", s.volume); niveaux.volume = s.volume;
-        noter(`Volume réglé à ${Math.round(s.volume * 100)} % pour « ${s.nom} ».`);
+      if (m.volume != null && niveaux.volume !== m.volume) {
+        osc("/master_audio_level", m.volume); niveaux.volume = m.volume;
+        noter("volume_memoire", { pct: Math.round(m.volume * 100), nom: m.nom });
       }
       if (chargee !== s.index) { osc("/media_index", s.index); chargee = s.index; }
       osc("/replay");
@@ -79,13 +120,13 @@
     }
     pauseDepuis = null;
     const t = Date.now() / 1000;
-    boucle = { sequence: s.index, nom: s.nom, debut: t, fin: t + (duree || s.duree), pause, origine, numero, total };
-    noter(origine === "manuel" ? `Boucle lancée : « ${s.nom} » (manuel, en continu).` : `Boucle ${numero} sur ${total} : « ${s.nom} ».`);
+    boucle = { memoire: m.id, sequence: s.index, nom: m.nom, debut: t, fin: t + (duree || s.duree), pause, origine, numero, total };
+    noter(origine === "manuel" ? "boucle_manuel" : "boucle_n", { nom: m.nom, n: numero, total });
   }
-  function arreter(raison) {
+  function arreter(cle, p) {
     osc("/replay"); osc("/pause");
     if (plageEnCours) plageEnCours.lancee = false;
-    boucle = null; pauseDepuis = null; stoppe = true; noter(`Stop : ${raison}.`);
+    boucle = null; pauseDepuis = null; stoppe = true; noter(cle, p);
   }
   function tic() {
     const t = new Date(), ts = t.getTime() / 1000;
@@ -93,50 +134,55 @@
     if (pauseDepuis) return;
     if (boucle && ts < boucle.fin + (boucle.pause || 0)) return;
     boucle = null;
-    if (manuel) { const s = seq(manuel.sequence); if (s) return lancer(s, "manuel"); manuel = null; }
-    let f = fenetreActive(t);
+    if (manuel) {
+      const m = mem(manuel.memoire);
+      if (m && seq(m.sequence)) {
+        const auto = MODES[niveaux.mode_lecture]?.seul && manuel.lance; manuel.lance = true;
+        return lancer(m, "manuel", 0, null, null, auto, dureeBoucle(m.id, niveaux.mode_lecture));
+      }
+      manuel = null;
+    }
+    const f = fenetreActive(t);
     if (f && suspendu) return;
     if (f) {
-      const p = f.plage, s = seq(p.sequence), cle = iso(f.debut);
-      if (!s) return;
+      const p = f.plage, m = mem(p.memoire), cle = iso(f.debut);
+      if (!m || !seq(m.sequence)) return;
       if (!plageEnCours || plageEnCours.cle !== cle) {
-        const cycle = dureeBoucle(p) + (p.pause || 0);
+        const cycle = dureeBoucle(p.memoire, p.mode_lecture) + (p.pause || 0);
         const deja = Math.floor((t - f.debut) / 1000 / cycle);
         plageEnCours = { cle, boucles: p.boucles, jouees: Math.min(deja, p.boucles), terminee: false, lancee: false };
         chargee = null;
-        if (p.mode_lecture != null && niveaux.mode_lecture !== p.mode_lecture) {
-          osc(`/playback_mode/${p.mode_lecture}`); niveaux.mode_lecture = p.mode_lecture;
-          noter(`Mode de lecture du MiniMad : ${MODES[p.mode_lecture].nom}.`);
-        }
-        if (deja) noter(`Reprise de la plage « ${p.nom} » en cours.`);
+        appliquerMode(p.mode_lecture);
+        if (deja) noter("reprise_plage", { nom: p.nom });
       }
       const pc = plageEnCours;
       pc.boucles = p.boucles;
       if (pc.terminee) return;
       if (pc.jouees < pc.boucles && t < f.fin) {
-        const auto = modePlage(p).seul && pc.lancee;
+        const auto = MODES[p.mode_lecture].seul && pc.lancee;
         pc.jouees += 1; pc.lancee = true;
-        return lancer(s, "planning", p.pause || 0, pc.jouees, pc.boucles, auto, dureeBoucle(p));
+        return lancer(m, "planning", p.pause || 0, pc.jouees, pc.boucles, auto, dureeBoucle(p.memoire, p.mode_lecture));
       }
       pc.terminee = true;
-      return arreter(`fin de la plage « ${p.nom} », dernière boucle terminée`);
+      return arreter("stop_fin_plage", { nom: p.nom });
     }
-    if (plageEnCours) { const pc = plageEnCours; plageEnCours = null; if (!pc.terminee) arreter("fin de plage, dernière boucle terminée"); }
+    if (plageEnCours) { const pc = plageEnCours; plageEnCours = null; if (!pc.terminee) arreter("stop_fin"); }
   }
 
   function etat() {
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
-    const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, sequence: x.plage.sequence, boucles: x.plage.boucles };
+    const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
+      nom_memoire: (mem(x.plage.memoire) || {}).nom, mode_lecture: x.plage.mode_lecture, boucles: x.plage.boucles };
     const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.2.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.3.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
       fenetre: plage(f), prochaine: plage(p),
       appareils: [...R.minimads.map(a => ({ ...a, genre: "MiniMad", joignable: true })), ...R.pixlites.map(a => ({ ...a, genre: "PixLite", joignable: true }))],
-      systeme: { temperature: 41.2, alimentation: "0x0", uptime: 86400 }, niveaux: { volume: niveaux.volume ?? null },
+      systeme: { temperature: 41.2, alimentation: "0x0", uptime: 86400 }, niveaux: { volume: niveaux.volume ?? null, mode_lecture: niveaux.mode_lecture ?? null },
       evenements: evenements.slice(-40),
       retour_minimad: Object.keys(retour).sort().map(a => ({ adresse: a, ...retour[a] })),
     };
@@ -146,24 +192,24 @@
     const t = new Date(), ts = t.getTime() / 1000;
     switch (o.action) {
       case "play": {
-        if (pauseDepuis && boucle && (o.sequence == null || o.sequence === boucle.sequence)) {
-          osc("/play"); boucle.fin += ts - pauseDepuis; pauseDepuis = null; noter("Play : reprise après la pause."); break;
+        if (pauseDepuis && boucle && (o.memoire == null || o.memoire === boucle.memoire)) {
+          osc("/play"); boucle.fin += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
         }
-        const s = seq(o.sequence); if (!s) break;
-        if (boucle && boucle.sequence === s.index && !pauseDepuis) {
-          if (boucle.origine === "planning") { manuel = { sequence: s.index }; boucle.origine = "manuel"; noter("Play : la lecture continue en manuel, jusqu'au Stop."); }
+        const m = mem(o.memoire); if (!m) break;
+        if (boucle && boucle.memoire === m.id && !pauseDepuis) {
+          if (boucle.origine === "planning") { manuel = { memoire: m.id, lance: true }; boucle.origine = "manuel"; noter("continue_manuel"); }
           break;
         }
-        manuel = { sequence: s.index }; suspendu = null; lancer(s, "manuel"); break;
+        manuel = { memoire: m.id, lance: false }; suspendu = null; boucle = null; pauseDepuis = null; break;
       }
-      case "pause": if (boucle && !pauseDepuis) { osc("/pause"); pauseDepuis = ts; noter("Pause."); } break;
-      case "stop": { const f = fenetreActive(t); manuel = null; if (f) suspendu = f.fin.getTime() / 1000; arreter("demandé depuis l'interface" + (f ? `, plage suspendue jusqu'à ${hm(f.fin)}` : "")); break; }
-      case "reprendre": suspendu = null; noter("Planning repris."); break;
-      case "volume": osc("/master_audio_level", o.valeur); niveaux.volume = o.valeur; noter(`Volume : ${Math.round(o.valeur * 100)} % (manuel).`); break;
+      case "pause": if (boucle && !pauseDepuis) { osc("/pause"); pauseDepuis = ts; noter("pause"); } break;
+      case "stop": { const f = fenetreActive(t); manuel = null; if (f) { suspendu = f.fin.getTime() / 1000; arreter("stop_suspendu", { h: hm(f.fin) }); } else arreter("stop_interface"); break; }
+      case "reprendre": suspendu = null; noter("planning_repris"); break;
+      case "volume": osc("/master_audio_level", o.valeur); niveaux.volume = o.valeur; noter("volume_manuel", { pct: Math.round(o.valeur * 100) }); break;
       case "boutons": {
-        const noms = { red: "Rouge", yellow: "Jaune", blue: "Bleu", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" };
+        const noms = BOUTONS[R.langue] || BOUTONS.fr;
         o.appuis.forEach(b => osc(`/${b}_button`, 1)); o.appuis.slice().reverse().forEach(b => osc(`/${b}_button`, 0));
-        noter("Bouton MiniMad : " + o.appuis.map(b => noms[b]).join(" + ") + (o.duree >= 1 ? " (long)" : "") + ".");
+        noter(o.duree >= 1 ? "bouton_long" : "bouton", { noms: o.appuis.map(b => noms[b]).join(" + ") });
         break;
       }
       case "etat_minimad": {
@@ -171,17 +217,17 @@
         const tt = iso(new Date()), val = v => ({ valeurs: [v], t: tt });
         retour = { "/master_audio_level": val(niveaux.volume ?? 0.8), "/master_luminosity/all": val(1), "/playing": val(boucle && !pauseDepuis ? 1 : 0) };
         if (chargee != null) retour[`/media_index/${chargee}`] = val(1);
-        noter("Demande d'état envoyée au MiniMad (SYNC).");
+        noter("sync");
         break;
       }
-      case "regler_heure": noter(`(démo) Heure réglée sur ${new Date(o.timestamp * 1000).toLocaleString("fr-FR")}.`); break;
-      case "redemarrer_minimad": noter("(démo) Redémarrage du MiniMad."); break;
-      case "eteindre": noter("(démo) Extinction : MiniMad puis Raspberry."); break;
+      case "regler_heure": noter("heure", { t: new Date(o.timestamp * 1000).toLocaleString(R.langue === "en" ? "en-GB" : "fr-FR") }); break;
+      case "redemarrer_minimad": noter("redemarrage"); break;
+      case "eteindre": noter("extinction"); break;
     }
     tic();
   }
 
-  noter("Moteur LumiCalendar démarré (démonstration dans le navigateur).");
+  noter("demarre");
   tic();
   setInterval(tic, 500);
 
@@ -191,15 +237,17 @@
       await attendre();
       if (chemin === "/api/etat") return etat();
       if (chemin === "/api/reglages") return clone(R);
-      if (chemin === "/api/maj") return { ok: true, message: "(démo) La mise à jour s'installerait ici.", fin: Date.now() / 1000 };
+      if (chemin === "/api/maj") return { ok: true, message: R.langue === "en" ? "(demo) The update would be installed here." : "(démo) La mise à jour s'installerait ici.", fin: Date.now() / 1000 };
       throw new Error("Page introuvable.");
     },
     async envoyer(methode, chemin, corps) {
       await attendre();
       if (chemin === "/api/commande") { ordre(corps); return { ok: true }; }
       if (chemin === "/api/reglages") {
-        for (const p of corps.plages) if (!p.eteint && !corps.sequences.some(s => s.index === p.sequence)) throw new Error(`La plage « ${p.nom} » utilise une séquence qui n'existe pas.`);
-        R = clone(corps); noter("Réglages rechargés. Une boucle en cours n'est pas coupée."); return clone(R);
+        for (const p of corps.plages) if (!p.eteint && !corps.memoires.some(m => m.id === p.memoire)) {
+          let s = TXT.err_memoire[corps.langue === "en" ? 1 : 0]; throw new Error(s.split("{nom}").join(p.nom));
+        }
+        R = clone(corps); noter("reglages_recharges"); return clone(R);
       }
       if (chemin === "/api/maj") return { ok: true };
       throw new Error("Page introuvable.");
