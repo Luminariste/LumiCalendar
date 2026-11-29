@@ -52,6 +52,9 @@
     boucle_manuel: ["Boucle lancée : « {nom} » (Play, jusqu'au Stop).", "Loop started: “{nom}” (Play, until Stop)."],
     boucle_n: ["Boucle {n} sur {total} : « {nom} ».", "Loop {n} of {total}: “{nom}”."],
     stop_fin_plage: ["Stop : fin de la plage « {nom} », dernière boucle terminée.", "Stop: end of time slot “{nom}”, last loop finished."],
+    stop_attente: ["Stop (noir) en attendant la prochaine boucle prévue.", "Stop (black) while waiting for the next scheduled loop."],
+    attente_grille: ["Prochaine boucle à {h} (boucle {n} sur {total}), à l'heure prévue par le planning.", "Next loop at {h} (loop {n} of {total}), at the time set by the schedule."],
+    fin_plage_stop: ["Fin de la plage « {nom} » : plus de boucle prévue.", "End of time slot “{nom}”: no loop left."],
     stop_fin: ["Stop : fin de plage, dernière boucle terminée.", "Stop: end of time slot, last loop finished."],
     stop_interface: ["Stop demandé depuis l'interface.", "Stop requested from the interface."],
     stop_suspendu: ["Stop demandé depuis l'interface : plage suspendue jusqu'à {h}.", "Stop requested from the interface: time slot suspended until {h}."],
@@ -72,6 +75,7 @@
   const BOUTONS = { fr: { red: "Rouge", yellow: "Jaune", blue: "Bleu", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" },
     en: { red: "Red", yellow: "Yellow", blue: "Blue", up: "Up", down: "Down", left: "Left", right: "Right" } };
   const tx = (cle, p = {}) => { let s = TXT[cle][R.langue === "en" ? 1 : 0]; for (const k in p) s = s.split("{" + k + "}").join(p[k]); return s; };
+  const TOLERANCE = 5;
   const evenements = [];
   const noter = (cle, p, alerte) => { evenements.push({ t: iso(new Date()), texte: tx(cle, p), alerte: !!alerte }); if (evenements.length > 60) evenements.shift(); };
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
@@ -148,23 +152,31 @@
       const p = f.plage, m = mem(p.memoire), cle = iso(f.debut);
       if (!m || !seq(m.sequence)) return;
       if (!plageEnCours || plageEnCours.cle !== cle) {
-        const cycle = dureeBoucle(p.memoire, p.mode_lecture) + (p.pause || 0);
-        const deja = Math.floor((t - f.debut) / 1000 / cycle);
-        plageEnCours = { cle, boucles: p.boucles, jouees: Math.min(deja, p.boucles), terminee: false, lancee: false };
+        plageEnCours = { cle, boucles: p.boucles, jouees: 0, terminee: false, lancee: false, origine: f.debut.getTime() / 1000, attente: null };
         chargee = null;
         appliquerMode(p.mode_lecture);
-        if (deja) noter("reprise_plage", { nom: p.nom });
+        if (ts - plageEnCours.origine > TOLERANCE) noter("reprise_plage", { nom: p.nom });
       }
       const pc = plageEnCours;
       pc.boucles = p.boucles;
       if (pc.terminee) return;
-      if (pc.jouees < pc.boucles && t < f.fin) {
-        const auto = MODES[p.mode_lecture].seul && pc.lancee;
-        pc.jouees += 1; pc.lancee = true;
-        return lancer(m, "planning", p.pause || 0, pc.jouees, pc.boucles, auto, dureeBoucle(p.memoire, p.mode_lecture));
+      // Grille fixe : les boucles partent à début + n × (durée + pause), jamais entre deux.
+      const duree = dureeBoucle(p.memoire, p.mode_lecture), cycle = duree + (p.pause || 0), ecoule = ts - pc.origine;
+      let n = cycle > 0 ? Math.floor(ecoule / cycle) : 0;
+      if (ecoule - n * cycle > TOLERANCE) n += 1;
+      if (n >= pc.boucles) { pc.terminee = true; pc.attente = null; return stoppe ? noter("fin_plage_stop", { nom: p.nom }) : arreter("stop_fin_plage", { nom: p.nom }); }
+      const depart = pc.origine + n * cycle;
+      if (ts < depart) {
+        if (pc.attente !== n) {
+          pc.attente = n;
+          if (!stoppe) arreter("stop_attente");
+          noter("attente_grille", { h: new Date(depart * 1000).toLocaleTimeString(R.langue === "en" ? "en-GB" : "fr-FR"), n: n + 1, total: pc.boucles });
+        }
+        pc.depart_prevu = depart; return;
       }
-      pc.terminee = true;
-      return arreter("stop_fin_plage", { nom: p.nom });
+      const auto = MODES[p.mode_lecture].seul && pc.lancee && pc.derniere === n - 1;
+      Object.assign(pc, { jouees: n + 1, lancee: true, derniere: n, attente: null, depart_prevu: null });
+      return lancer(m, "planning", p.pause || 0, n + 1, pc.boucles, auto, duree);
     }
     if (plageEnCours) { const pc = plageEnCours; plageEnCours = null; if (!pc.terminee) arreter("stop_fin"); }
   }
@@ -173,10 +185,10 @@
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
     const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
       nom_memoire: (mem(x.plage.memoire) || {}).nom, mode_lecture: x.plage.mode_lecture, boucles: x.plage.boucles };
-    const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
+    const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.3.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.4.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
@@ -193,7 +205,7 @@
     switch (o.action) {
       case "play": {
         if (pauseDepuis && boucle && (o.memoire == null || o.memoire === boucle.memoire)) {
-          osc("/play"); boucle.fin += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
+          osc("/play"); boucle.fin += ts - pauseDepuis; if (plageEnCours && boucle.origine === "planning") plageEnCours.origine += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
         }
         const m = mem(o.memoire); if (!m) break;
         if (boucle && boucle.memoire === m.id && !pauseDepuis) {
@@ -227,8 +239,18 @@
     tic();
   }
 
-  noter("demarre");
+  // Démo : on fait comme si le moteur tournait déjà, avec la boucle en cours sur la grille de la plage.
   tic();
+  (function amorcer() {
+    const f = fenetreActive(new Date()), pc = plageEnCours;
+    evenements.length = 0; noter("demarre");
+    if (!f || !pc || pc.attente == null || pc.attente < 1) return;
+    const p = f.plage, n = pc.attente - 1, duree = dureeBoucle(p.memoire, p.mode_lecture), d = pc.origine + n * (duree + (p.pause || 0));
+    stoppe = false;
+    lancer(mem(p.memoire), "planning", p.pause || 0, n + 1, pc.boucles, false, duree);
+    boucle.debut = d; boucle.fin = d + duree;
+    Object.assign(pc, { jouees: n + 1, lancee: true, derniere: n, attente: null, depart_prevu: null });
+  })();
   setInterval(tic, 500);
 
   const attendre = () => new Promise(r => setTimeout(r, 120));

@@ -204,7 +204,8 @@ class TestMoteur(unittest.TestCase):
         self.tourner(2.5)
         adresses = [a for a, _ in self.recus()]
         self.assertIn("/playback_mode/0", adresses)
-        self.assertEqual(adresses.count("/replay"), 1)  # le MiniMad boucle seul ensuite
+        self.assertEqual(adresses[:2], ["/replay", "/pause"])  # Stop de sécurité au démarrage du moteur
+        self.assertEqual(adresses.count("/replay"), 2)  # puis un seul lancement : le MiniMad boucle seul
         self.assertGreaterEqual(self.m.plage_en_cours["jouees"] - 1, 2 - 1)
 
     def test_mode_envoye_seulement_s_il_change(self):
@@ -214,6 +215,32 @@ class TestMoteur(unittest.TestCase):
         self.tourner(0.3)
         adresses = [a for a, _ in self.recus()]
         self.assertEqual(adresses.count("/playback_mode/3"), 1)
+
+    def test_reprendre_attend_la_grille(self):
+        # séquence de 2 s : les boucles partent à début + 0, 2, 4… s ; jamais entre deux
+        r = commun.lire_reglages()
+        r["sequences"].append({"index": 3, "nom": "Deux", "duree": 2})
+        r["memoires"].append({"id": "d", "nom": "Deux", "sequence": 3, "volume": 0.6})
+        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
+        self.ecrire_plage(boucles=1000, memoire="d")
+        self.m.TOLERANCE = 0.2
+        self.tourner(0.3)
+        self.m.ordre({"action": "stop"})
+        self.tourner(0.9)  # suspendue : rien ne part
+        self.recus()
+        self.m.ordre({"action": "reprendre"})
+        origine = self.m.plage_en_cours["origine"]
+        departs = []
+        fin = time.time() + 2.6
+        while time.time() < fin:
+            self.m.tic()
+            for a, _ in self.recus():
+                if a == "/replay":
+                    departs.append(time.time())
+            time.sleep(0.02)
+        self.assertTrue(departs)
+        for d in departs:  # chaque départ tombe sur la grille (à la tolérance près)
+            self.assertLess((d - origine) % 2, 0.5)
 
     def test_play_suit_le_dernier_mode(self):
         self.m.appliquer_mode(0)  # dernier mode envoyé : le MiniMad boucle seul

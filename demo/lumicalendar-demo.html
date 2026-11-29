@@ -461,6 +461,9 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     boucle_manuel: ["Boucle lancée : « {nom} » (Play, jusqu'au Stop).", "Loop started: “{nom}” (Play, until Stop)."],
     boucle_n: ["Boucle {n} sur {total} : « {nom} ».", "Loop {n} of {total}: “{nom}”."],
     stop_fin_plage: ["Stop : fin de la plage « {nom} », dernière boucle terminée.", "Stop: end of time slot “{nom}”, last loop finished."],
+    stop_attente: ["Stop (noir) en attendant la prochaine boucle prévue.", "Stop (black) while waiting for the next scheduled loop."],
+    attente_grille: ["Prochaine boucle à {h} (boucle {n} sur {total}), à l'heure prévue par le planning.", "Next loop at {h} (loop {n} of {total}), at the time set by the schedule."],
+    fin_plage_stop: ["Fin de la plage « {nom} » : plus de boucle prévue.", "End of time slot “{nom}”: no loop left."],
     stop_fin: ["Stop : fin de plage, dernière boucle terminée.", "Stop: end of time slot, last loop finished."],
     stop_interface: ["Stop demandé depuis l'interface.", "Stop requested from the interface."],
     stop_suspendu: ["Stop demandé depuis l'interface : plage suspendue jusqu'à {h}.", "Stop requested from the interface: time slot suspended until {h}."],
@@ -481,6 +484,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
   const BOUTONS = { fr: { red: "Rouge", yellow: "Jaune", blue: "Bleu", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" },
     en: { red: "Red", yellow: "Yellow", blue: "Blue", up: "Up", down: "Down", left: "Left", right: "Right" } };
   const tx = (cle, p = {}) => { let s = TXT[cle][R.langue === "en" ? 1 : 0]; for (const k in p) s = s.split("{" + k + "}").join(p[k]); return s; };
+  const TOLERANCE = 5;
   const evenements = [];
   const noter = (cle, p, alerte) => { evenements.push({ t: iso(new Date()), texte: tx(cle, p), alerte: !!alerte }); if (evenements.length > 60) evenements.shift(); };
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
@@ -557,23 +561,31 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
       const p = f.plage, m = mem(p.memoire), cle = iso(f.debut);
       if (!m || !seq(m.sequence)) return;
       if (!plageEnCours || plageEnCours.cle !== cle) {
-        const cycle = dureeBoucle(p.memoire, p.mode_lecture) + (p.pause || 0);
-        const deja = Math.floor((t - f.debut) / 1000 / cycle);
-        plageEnCours = { cle, boucles: p.boucles, jouees: Math.min(deja, p.boucles), terminee: false, lancee: false };
+        plageEnCours = { cle, boucles: p.boucles, jouees: 0, terminee: false, lancee: false, origine: f.debut.getTime() / 1000, attente: null };
         chargee = null;
         appliquerMode(p.mode_lecture);
-        if (deja) noter("reprise_plage", { nom: p.nom });
+        if (ts - plageEnCours.origine > TOLERANCE) noter("reprise_plage", { nom: p.nom });
       }
       const pc = plageEnCours;
       pc.boucles = p.boucles;
       if (pc.terminee) return;
-      if (pc.jouees < pc.boucles && t < f.fin) {
-        const auto = MODES[p.mode_lecture].seul && pc.lancee;
-        pc.jouees += 1; pc.lancee = true;
-        return lancer(m, "planning", p.pause || 0, pc.jouees, pc.boucles, auto, dureeBoucle(p.memoire, p.mode_lecture));
+      // Grille fixe : les boucles partent à début + n × (durée + pause), jamais entre deux.
+      const duree = dureeBoucle(p.memoire, p.mode_lecture), cycle = duree + (p.pause || 0), ecoule = ts - pc.origine;
+      let n = cycle > 0 ? Math.floor(ecoule / cycle) : 0;
+      if (ecoule - n * cycle > TOLERANCE) n += 1;
+      if (n >= pc.boucles) { pc.terminee = true; pc.attente = null; return stoppe ? noter("fin_plage_stop", { nom: p.nom }) : arreter("stop_fin_plage", { nom: p.nom }); }
+      const depart = pc.origine + n * cycle;
+      if (ts < depart) {
+        if (pc.attente !== n) {
+          pc.attente = n;
+          if (!stoppe) arreter("stop_attente");
+          noter("attente_grille", { h: new Date(depart * 1000).toLocaleTimeString(R.langue === "en" ? "en-GB" : "fr-FR"), n: n + 1, total: pc.boucles });
+        }
+        pc.depart_prevu = depart; return;
       }
-      pc.terminee = true;
-      return arreter("stop_fin_plage", { nom: p.nom });
+      const auto = MODES[p.mode_lecture].seul && pc.lancee && pc.derniere === n - 1;
+      Object.assign(pc, { jouees: n + 1, lancee: true, derniere: n, attente: null, depart_prevu: null });
+      return lancer(m, "planning", p.pause || 0, n + 1, pc.boucles, auto, duree);
     }
     if (plageEnCours) { const pc = plageEnCours; plageEnCours = null; if (!pc.terminee) arreter("stop_fin"); }
   }
@@ -582,10 +594,10 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
     const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
       nom_memoire: (mem(x.plage.memoire) || {}).nom, mode_lecture: x.plage.mode_lecture, boucles: x.plage.boucles };
-    const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
+    const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.3.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.4.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
@@ -602,7 +614,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     switch (o.action) {
       case "play": {
         if (pauseDepuis && boucle && (o.memoire == null || o.memoire === boucle.memoire)) {
-          osc("/play"); boucle.fin += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
+          osc("/play"); boucle.fin += ts - pauseDepuis; if (plageEnCours && boucle.origine === "planning") plageEnCours.origine += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
         }
         const m = mem(o.memoire); if (!m) break;
         if (boucle && boucle.memoire === m.id && !pauseDepuis) {
@@ -636,8 +648,18 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     tic();
   }
 
-  noter("demarre");
+  // Démo : on fait comme si le moteur tournait déjà, avec la boucle en cours sur la grille de la plage.
   tic();
+  (function amorcer() {
+    const f = fenetreActive(new Date()), pc = plageEnCours;
+    evenements.length = 0; noter("demarre");
+    if (!f || !pc || pc.attente == null || pc.attente < 1) return;
+    const p = f.plage, n = pc.attente - 1, duree = dureeBoucle(p.memoire, p.mode_lecture), d = pc.origine + n * (duree + (p.pause || 0));
+    stoppe = false;
+    lancer(mem(p.memoire), "planning", p.pause || 0, n + 1, pc.boucles, false, duree);
+    boucle.debut = d; boucle.fin = d + duree;
+    Object.assign(pc, { jouees: n + 1, lancee: true, derniere: n, attente: null, depart_prevu: null });
+  })();
   setInterval(tic, 500);
 
   const attendre = () => new Promise(r => setTimeout(r, 120));
@@ -719,7 +741,7 @@ fr:{
   moteur_arrete:"Moteur arrêté",moteur_arrete_d:"Il redémarre normalement seul en quelques secondes. Sinon : sudo systemctl restart lumi-moteur",
   m_attente:"Démarrage",m_pause:"En pause",m_manuel:"Play",m_suspendu:"Stop",m_planning:"En lecture",m_repos:"Au repos",
   d_attente:"Le MiniMad démarre, lecture dans {s} s.",d_pause:"Play pour reprendre là où la lecture s'est arrêtée.",d_manuel:"« {nom} » en boucle jusqu'au Stop.",
-  d_suspendu:"Plage suspendue jusqu'à {h}. Play ou « Reprendre le planning » pour relancer.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
+  d_suspendu:"Plage suspendue jusqu'à {h}. « Reprendre le planning » repart à la prochaine boucle prévue ; Play lance tout de suite.",m_attente_boucle:"En attente",d_attente_boucle:"Boucle {n} sur {total} à {h} (dans {d}), à l'heure prévue par le planning. Le MiniMad attend sur le noir.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
   fin_boucle_dans:"« {nom} » · fin de boucle dans {d}",
   prochain_detail:"jusqu'à {fin} · {n} boucles · {nom}",aucune_plage_14:"Aucune plage dans les 14 prochains jours.",verif:"Vérification en cours…",
   aujourdhui:"Aujourd'hui",demain:"Demain",a_heure:"{jour} à {h}",
@@ -789,7 +811,7 @@ en:{
   moteur_arrete:"Engine stopped",moteur_arrete_d:"It normally restarts on its own within seconds. Otherwise: sudo systemctl restart lumi-moteur",
   m_attente:"Starting",m_pause:"Paused",m_manuel:"Play",m_suspendu:"Stop",m_planning:"Playing",m_repos:"Idle",
   d_attente:"The MiniMad is starting, playback in {s} s.",d_pause:"Play to resume where playback stopped.",d_manuel:"“{nom}” looping until Stop.",
-  d_suspendu:"Slot suspended until {h}. Play or “Resume the schedule” to restart.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
+  d_suspendu:"Slot suspended until {h}. “Resume the schedule” restarts at the next scheduled loop; Play starts right away.",m_attente_boucle:"Waiting",d_attente_boucle:"Loop {n} of {total} at {h} (in {d}), at the time set by the schedule. The MiniMad waits on black.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
   fin_boucle_dans:"“{nom}” · loop ends in {d}",
   prochain_detail:"until {fin} · {n} loops · {nom}",aucune_plage_14:"No time slot in the next 14 days.",verif:"Checking…",
   aujourdhui:"Today",demain:"Tomorrow",a_heure:"{jour} at {h}",
@@ -879,7 +901,7 @@ function ouvrirOnglet(nom){$$("nav.onglets button").forEach(x=>x.classList.toggl
 $$("nav.onglets button").forEach(b=>b.onclick=()=>ouvrirOnglet(b.dataset.onglet));
 
 // ---------- état ----------
-async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); }catch(e){ E=null; } afficherEtat(); }
+async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); E._recu=Date.now()/1000; }catch(e){ E=null; } afficherEtat(); }
 function afficherEtat(){
   const tel=new Date();
   $("#heureTel").textContent=tel.toLocaleTimeString(t("locale"))+" "+tel.toLocaleDateString(t("locale"),{day:"2-digit",month:"2-digit"});
@@ -888,7 +910,7 @@ function afficherEtat(){
   $("#horloge").textContent=E.maintenant.slice(11,16);
   $("#heurePi").textContent=E.maintenant.slice(11,19)+" "+E.maintenant.slice(8,10)+"/"+E.maintenant.slice(5,7);
   $("#avertHeure").hidden = Math.abs(E.horodatage - tel.getTime()/1000) < 90;
-  const modes={attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],planning:["m_planning","vert"],repos:["m_repos",""]};
+  const modes={attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],attente_boucle:["m_attente_boucle","jaune"],planning:["m_planning","vert"],repos:["m_repos",""]};
   const [cle,couleur]=modes[E.mode]||[E.mode,""];
   $("#texteMode").textContent=t(cle);$("#pastilleMode").className="pastille "+couleur;
   let detail="";
@@ -896,13 +918,15 @@ function afficherEtat(){
   else if(E.mode==="pause")detail=t("d_pause");
   else if(E.mode==="manuel")detail=t("d_manuel",{nom:E.boucle?.nom||memNom(E.manuel?.memoire)});
   else if(E.mode==="suspendu")detail=t("d_suspendu",{h:hmTs(E.suspendu_jusqua)});
+  else if(E.mode==="attente_boucle"&&E.plage_en_cours?.depart_prevu){const dp=E.plage_en_cours.depart_prevu;
+    detail=t("d_attente_boucle",{n:E.plage_en_cours.attente+1,total:E.plage_en_cours.boucles,h:new Date(dp*1000).toLocaleTimeString(t("locale")),d:duree(dp-E.horodatage-(Date.now()/1000-E._recu))});}
   else if(E.fenetre)detail=t("d_plage",{nom:E.fenetre.nom||"",memoire:E.fenetre.nom_memoire||memNom(E.fenetre.memoire)});
   else if(E.stoppe)detail=t("d_stoppe");
   $("#detailMode").textContent=detail;
   $("#blocReprendre").hidden=E.mode!=="suspendu";
   const b=E.boucle;
   if(b&&(b.en_cours||E.mode==="pause")){
-    const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E.horodatage));
+    const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E._recu));
     $("#blocBoucle").hidden=false;$("#progression").style.width=(100*ecoule/d)+"%";
     $("#texteBoucle").textContent=t("fin_boucle_dans",{nom:b.nom,d:duree(d-ecoule)});
   } else $("#blocBoucle").hidden=true;

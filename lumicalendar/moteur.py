@@ -228,8 +228,10 @@ class Moteur:
             fenetre = planning.fenetre_active(self.reglages, maintenant)
             if not self.arret_initial_fait:
                 self.arret_initial_fait = True
-                if not fenetre and not self.manuel:
-                    self.arreter("stop_securite")
+                if not self.manuel and not self.boucle:
+                    # Après un démarrage (Raspberry ou MiniMad), on ne sait pas ce que joue le MiniMad :
+                    # Stop (noir), puis la plage reprend à sa prochaine boucle prévue.
+                    self.arreter("stop_securite" if not fenetre else "stop_demarrage")
             if self.pause_depuis:
                 return
             if self.boucle and t < self.boucle["fin"] + self.boucle.get("pause", 0):
@@ -252,36 +254,63 @@ class Moteur:
                 return  # Stop pendant la plage : on attend sa fin ou « Reprendre »
             pc = self.plage_en_cours
             if fenetre:
-                p = fenetre["plage"]
-                cle = fenetre["debut"].isoformat()
-                mem = planning.memoire(self.reglages, p["memoire"])
-                if not mem or not planning.sequence(self.reglages, mem["sequence"]):
-                    return
-                if not pc or pc["cle"] != cle:
-                    # Démarrage de plage, ou reprise après coupure : on estime les boucles déjà passées.
-                    cycle = planning.duree_plage(self.reglages, p) + float(p.get("pause", 0))
-                    deja = int((maintenant - fenetre["debut"]).total_seconds() // cycle) if cycle > 0 else 0
-                    pc = self.plage_en_cours = {"cle": cle, "boucles": p["boucles"],
-                                                "jouees": min(deja, p["boucles"]), "terminee": False}
-                    self.sequence_chargee = None
-                    self.appliquer_mode(p.get("mode_lecture"))
-                    if deja:
-                        self.noter("reprise_plage", nom=p.get("nom"))
-                pc["boucles"] = p["boucles"]  # nombre modifié pendant la plage
-                if pc["terminee"]:
-                    return
-                if pc["jouees"] < pc["boucles"] and maintenant < fenetre["fin"]:
-                    auto = planning.mode_plage(self.reglages, p)["seul"] and pc.get("lancee", False)
-                    pc["jouees"] += 1
-                    pc["lancee"] = True
-                    return self.lancer(mem, "planning", p.get("pause", 0), pc["jouees"], pc["boucles"], auto,
-                                       planning.duree_plage(self.reglages, p))
-                pc["terminee"] = True
-                return self.arreter("stop_fin_plage", nom=p.get("nom"))
+                return self.suivre_plage(fenetre, t)
             if pc:
                 self.plage_en_cours = None
                 if not pc["terminee"]:
                     self.arreter("stop_fin")
+
+    # Retard toléré pour lancer une boucle à son heure prévue. Au-delà, on attend la suivante.
+    TOLERANCE = 5.0
+
+    def suivre_plage(self, fenetre, t):
+        """Les boucles d'une plage partent sur une grille fixe : début + n × (durée + pause).
+        Après un Stop puis « Reprendre », un redémarrage ou une coupure, on n'improvise pas :
+        le MiniMad reste en Stop (noir, début de séquence) jusqu'à la prochaine heure prévue."""
+        p = fenetre["plage"]
+        cle = fenetre["debut"].isoformat()
+        mem = planning.memoire(self.reglages, p["memoire"])
+        if not mem or not planning.sequence(self.reglages, mem["sequence"]):
+            return
+        pc = self.plage_en_cours
+        if not pc or pc["cle"] != cle:
+            pc = self.plage_en_cours = {"cle": cle, "boucles": p["boucles"], "jouees": 0, "terminee": False,
+                                        "lancee": False, "origine": fenetre["debut"].timestamp()}
+            self.sequence_chargee = None
+            self.appliquer_mode(p.get("mode_lecture"))
+            if t - pc["origine"] > self.TOLERANCE:
+                self.noter("reprise_plage", nom=p.get("nom"))
+        pc["boucles"] = p["boucles"]  # nombre modifié pendant la plage
+        pc.setdefault("origine", fenetre["debut"].timestamp())
+        if pc["terminee"]:
+            return
+        duree = planning.duree_plage(self.reglages, p)
+        cycle = duree + float(p.get("pause", 0))
+        ecoule = t - pc["origine"]
+        n = int(ecoule // cycle) if cycle > 0 else 0
+        if ecoule - n * cycle > self.TOLERANCE:
+            n += 1  # trop tard pour celle-ci : on attend la suivante
+        if n >= pc["boucles"]:
+            pc["terminee"] = True
+            pc["attente"] = None
+            if self.stoppe:
+                return self.noter("fin_plage_stop", nom=p.get("nom"))
+            return self.arreter("stop_fin_plage", nom=p.get("nom"))
+        depart = pc["origine"] + n * cycle
+        if t < depart:
+            if pc.get("attente") != n:
+                pc["attente"] = n
+                if not self.stoppe:  # état du MiniMad inconnu : on le met au noir avant d'attendre
+                    self.arreter("stop_attente")
+                self.noter("attente_grille", h=datetime.fromtimestamp(depart).strftime("%H:%M:%S"),
+                           n=n + 1, total=pc["boucles"])
+            pc["depart_prevu"] = depart
+            return
+        # Le MiniMad enchaîne seul seulement si la boucle précédente vient de se finir sans interruption.
+        auto = (planning.mode_plage(self.reglages, p)["seul"] and pc.get("lancee", False)
+                and pc.get("derniere") == n - 1)
+        pc.update(jouees=n + 1, lancee=True, derniere=n, attente=None, depart_prevu=None)
+        return self.lancer(mem, "planning", p.get("pause", 0), n + 1, pc["boucles"], auto, duree)
 
     # -- ordres venant de la page web ----------------------------------------
     def ordre(self, o):
@@ -292,6 +321,9 @@ class Moteur:
                 if self.pause_depuis and self.boucle and o.get("memoire") in (None, self.boucle.get("memoire")):
                     self.envoyer("play")
                     self.boucle["fin"] += t - self.pause_depuis
+                    if self.plage_en_cours and self.boucle.get("origine") == "planning":
+                        # la grille de la plage est décalée de la durée de la pause
+                        self.plage_en_cours["origine"] = self.plage_en_cours.get("origine", t) + t - self.pause_depuis
                     self.pause_depuis = None
                     return self.noter("reprise_pause")
                 mem = planning.memoire(self.reglages, o.get("memoire"))
@@ -393,6 +425,7 @@ class Moteur:
         with self.verrou:
             self.boucle = None
             self.sequence_chargee = None
+            self.arret_initial_fait = False
             self.pret_a = time.time() + self.reglages["attente_demarrage_minimad"]
 
     def eteindre(self):
@@ -419,6 +452,7 @@ class Moteur:
                             with self.verrou:  # il a redémarré : on attend qu'il soit prêt puis on relance
                                 self.boucle = None
                                 self.sequence_chargee = None
+                                self.arret_initial_fait = False
                                 self.pret_a = time.time() + self.reglages["attente_demarrage_minimad"]
                         precedent = {"joignable": ok, "depuis": datetime.now().isoformat(timespec="seconds")}
                     self.appareils[a["ip"]] = dict(precedent, nom=a["nom"], ip=a["ip"], genre=genre)
@@ -443,6 +477,8 @@ class Moteur:
                 mode = "manuel"
             elif self.suspendu_jusqua:
                 mode = "suspendu"
+            elif not self.boucle and pc and not pc["terminee"] and fenetre and pc.get("attente") is not None:
+                mode = "attente_boucle"
             elif self.boucle or (pc and not pc["terminee"] and fenetre):
                 mode = "planning"
             else:

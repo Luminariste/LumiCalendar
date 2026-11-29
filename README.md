@@ -107,6 +107,16 @@ Ce sont les 5 modes « Playback mode » de MadMapper, dans l'ordre de la liste (
 
 Le MiniMad garde le dernier mode reçu : chaque plage dit son mode, et LumiCalendar ne l'envoie à son début que s'il est différent du dernier envoyé (c'est une écriture sur la carte SD). Play utilise le mode en cours, affiché dans État. Pour le comptage, LumiCalendar relance chaque boucle (`/replay`) en modes 3 et 4, et laisse le MiniMad enchaîner seul en modes 0, 1 et 2 ; en modes 1 et 2, une boucle = toute la liste.
 
+### Heures de départ des boucles
+
+Les boucles d'une plage partent toujours sur une grille fixe : début + n × (durée + pause). Exemple : début 20:30, boucle de 6 min, pas de pause → 20:30, 20:36, 20:42…
+
+- **Reprendre le planning** (après un Stop) ne lance rien tout de suite : le MiniMad reste en Stop (noir, au début de la séquence) jusqu'à la prochaine heure de la grille, puis repart au début de la séquence. La fin prévue ne bouge pas.
+- Même règle après une coupure de courant, un redémarrage du Raspberry ou du MiniMad : Stop d'abord (l'état du MiniMad est inconnu), puis départ à la prochaine heure prévue. Aucune séquence n'est coupée en deux ni lancée au milieu.
+- **Play** lance tout de suite (commande manuelle).
+- **Pause** puis Play pendant une plage décale la grille de la durée de la pause. Si la dernière boucle ne tient plus avant la fin prévue, elle n'est pas jouée.
+- Une boucle peut partir jusqu'à 5 s après son heure (le temps de réaction du moteur) ; au-delà, on attend la suivante.
+
 ## Mémoires et volume
 
 Dans l'onglet **Mémoires** : les séquences du MiniMad (numéro, nom, durée) et les mémoires (nom, séquence, volume). Les plages et le Play pointent vers une mémoire.

@@ -461,7 +461,7 @@ fr:{
   moteur_arrete:"Moteur arrêté",moteur_arrete_d:"Il redémarre normalement seul en quelques secondes. Sinon : sudo systemctl restart lumi-moteur",
   m_attente:"Démarrage",m_pause:"En pause",m_manuel:"Play",m_suspendu:"Stop",m_planning:"En lecture",m_repos:"Au repos",
   d_attente:"Le MiniMad démarre, lecture dans {s} s.",d_pause:"Play pour reprendre là où la lecture s'est arrêtée.",d_manuel:"« {nom} » en boucle jusqu'au Stop.",
-  d_suspendu:"Plage suspendue jusqu'à {h}. Play ou « Reprendre le planning » pour relancer.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
+  d_suspendu:"Plage suspendue jusqu'à {h}. « Reprendre le planning » repart à la prochaine boucle prévue ; Play lance tout de suite.",m_attente_boucle:"En attente",d_attente_boucle:"Boucle {n} sur {total} à {h} (dans {d}), à l'heure prévue par le planning. Le MiniMad attend sur le noir.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
   fin_boucle_dans:"« {nom} » · fin de boucle dans {d}",
   prochain_detail:"jusqu'à {fin} · {n} boucles · {nom}",aucune_plage_14:"Aucune plage dans les 14 prochains jours.",verif:"Vérification en cours…",
   aujourdhui:"Aujourd'hui",demain:"Demain",a_heure:"{jour} à {h}",
@@ -531,7 +531,7 @@ en:{
   moteur_arrete:"Engine stopped",moteur_arrete_d:"It normally restarts on its own within seconds. Otherwise: sudo systemctl restart lumi-moteur",
   m_attente:"Starting",m_pause:"Paused",m_manuel:"Play",m_suspendu:"Stop",m_planning:"Playing",m_repos:"Idle",
   d_attente:"The MiniMad is starting, playback in {s} s.",d_pause:"Play to resume where playback stopped.",d_manuel:"“{nom}” looping until Stop.",
-  d_suspendu:"Slot suspended until {h}. Play or “Resume the schedule” to restart.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
+  d_suspendu:"Slot suspended until {h}. “Resume the schedule” restarts at the next scheduled loop; Play starts right away.",m_attente_boucle:"Waiting",d_attente_boucle:"Loop {n} of {total} at {h} (in {d}), at the time set by the schedule. The MiniMad waits on black.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
   fin_boucle_dans:"“{nom}” · loop ends in {d}",
   prochain_detail:"until {fin} · {n} loops · {nom}",aucune_plage_14:"No time slot in the next 14 days.",verif:"Checking…",
   aujourdhui:"Today",demain:"Tomorrow",a_heure:"{jour} at {h}",
@@ -621,7 +621,7 @@ function ouvrirOnglet(nom){$$("nav.onglets button").forEach(x=>x.classList.toggl
 $$("nav.onglets button").forEach(b=>b.onclick=()=>ouvrirOnglet(b.dataset.onglet));
 
 // ---------- état ----------
-async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); }catch(e){ E=null; } afficherEtat(); }
+async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); E._recu=Date.now()/1000; }catch(e){ E=null; } afficherEtat(); }
 function afficherEtat(){
   const tel=new Date();
   $("#heureTel").textContent=tel.toLocaleTimeString(t("locale"))+" "+tel.toLocaleDateString(t("locale"),{day:"2-digit",month:"2-digit"});
@@ -630,7 +630,7 @@ function afficherEtat(){
   $("#horloge").textContent=E.maintenant.slice(11,16);
   $("#heurePi").textContent=E.maintenant.slice(11,19)+" "+E.maintenant.slice(8,10)+"/"+E.maintenant.slice(5,7);
   $("#avertHeure").hidden = Math.abs(E.horodatage - tel.getTime()/1000) < 90;
-  const modes={attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],planning:["m_planning","vert"],repos:["m_repos",""]};
+  const modes={attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],attente_boucle:["m_attente_boucle","jaune"],planning:["m_planning","vert"],repos:["m_repos",""]};
   const [cle,couleur]=modes[E.mode]||[E.mode,""];
   $("#texteMode").textContent=t(cle);$("#pastilleMode").className="pastille "+couleur;
   let detail="";
@@ -638,13 +638,15 @@ function afficherEtat(){
   else if(E.mode==="pause")detail=t("d_pause");
   else if(E.mode==="manuel")detail=t("d_manuel",{nom:E.boucle?.nom||memNom(E.manuel?.memoire)});
   else if(E.mode==="suspendu")detail=t("d_suspendu",{h:hmTs(E.suspendu_jusqua)});
+  else if(E.mode==="attente_boucle"&&E.plage_en_cours?.depart_prevu){const dp=E.plage_en_cours.depart_prevu;
+    detail=t("d_attente_boucle",{n:E.plage_en_cours.attente+1,total:E.plage_en_cours.boucles,h:new Date(dp*1000).toLocaleTimeString(t("locale")),d:duree(dp-E.horodatage-(Date.now()/1000-E._recu))});}
   else if(E.fenetre)detail=t("d_plage",{nom:E.fenetre.nom||"",memoire:E.fenetre.nom_memoire||memNom(E.fenetre.memoire)});
   else if(E.stoppe)detail=t("d_stoppe");
   $("#detailMode").textContent=detail;
   $("#blocReprendre").hidden=E.mode!=="suspendu";
   const b=E.boucle;
   if(b&&(b.en_cours||E.mode==="pause")){
-    const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E.horodatage));
+    const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E._recu));
     $("#blocBoucle").hidden=false;$("#progression").style.width=(100*ecoule/d)+"%";
     $("#texteBoucle").textContent=t("fin_boucle_dans",{nom:b.nom,d:duree(d-ecoule)});
   } else $("#blocBoucle").hidden=true;
