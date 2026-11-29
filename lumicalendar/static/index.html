@@ -100,7 +100,11 @@ input[type=range]{padding:0;height:44px;accent-color:var(--accent);background:no
 .interrupteur{appearance:none;display:inline-flex;align-items:center;gap:10px;background:none;border:0;color:var(--texte);font:600 15px var(--police);cursor:pointer;padding:4px 0;min-height:44px}
 .interrupteur i{width:50px;height:30px;border-radius:15px;background:var(--bord);position:relative;flex:none;transition:background .2s}
 .interrupteur i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s}
-.interrupteur[aria-checked="true"] i{background:var(--vert)}
+.interrupteur[aria-checked="true"] i,.interrupteur input:checked+i{background:var(--vert)}
+.interrupteur input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.interrupteur input:checked+i::after{left:23px}
+.interrupteur:has(input:focus-visible) i{outline:3px solid var(--bleu);outline-offset:2px}
+.entete-modale{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
 .interrupteur[aria-checked="true"] i::after{left:23px}
 .interrupteur:focus-visible{outline:3px solid var(--bleu);outline-offset:2px;border-radius:8px}
 .journal{font-size:13px;max-height:340px;overflow:auto}
@@ -378,7 +382,8 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 </div>
 
 <div class="modale" id="modalePlage" role="dialog" aria-modal="true" aria-labelledby="pTitre"><div class="carte">
-  <h2 id="pTitre"></h2>
+  <div class="entete-modale"><h2 id="pTitre" style="margin:0"></h2>
+    <label class="interrupteur"><input type="checkbox" id="pActive"><i></i><span id="pActiveTexte"></span></label></div>
   <label for="pNom" style="margin-top:0" data-t="nom"></label><input id="pNom">
   <div id="pBlocJours"><label data-t="jours"></label><div class="jours" id="pJours"></div></div>
   <div id="pBlocDate"><label for="pDate">Date</label><input id="pDate" type="date">
@@ -394,7 +399,6 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     <div class="compteur"><button class="b petit" id="pMoins" data-ta="une_de_moins">−</button><input id="pBoucles" type="number" min="1" inputmode="numeric"><button class="b petit" id="pPlus" data-ta="une_de_plus">+</button></div>
     <div class="fin-prevue" id="pFinPrevue"></div>
   </div>
-  <label class="case" style="margin-top:14px"><input type="checkbox" id="pActive"> <span data-t="plage_active"></span></label>
   <div class="boutons">
     <button class="b danger petit" id="pSupprimer" data-t="supprimer"></button>
     <button class="b" data-fermer data-t="annuler"></button><button class="b principal" id="pValider">OK</button>
@@ -785,7 +789,7 @@ function ouvrirPlage(p,nouvelle){
   $("#pDebut").value=p.debut||"17:30";$("#pBoucles").value=p.boucles||1;$("#pPause").value=p.pause||0;
   optionsMemoires($("#pMemoire"),p.memoire??R.memoires[0]?.id);
   optionsModes($("#pMode"),p.mode_lecture);
-  $("#pActive").checked=p.active!==false;$("#pSupprimer").hidden=!!nouvelle;
+  $("#pActive").checked=p.active!==false;majActive();$("#pSupprimer").hidden=!!nouvelle;
   majPlageForm();$("#modalePlage").classList.add("visible");
 }
 function majPlageForm(){
@@ -794,6 +798,8 @@ function majPlageForm(){
   $("#pFinPrevue").innerHTML=db?`${h(t("fin_prevue"))} <b class="num">${texteHeure(finPrevue($("#pDebut").value,n,pause,db))}</b><br><span class="doux">${n} × ${duree(db)}${MODES[mode].liste?" "+h(t("toute_liste")):""}${pause?" "+h(t("pauses_de",{s:pause})):""}</span>`:h(t("choisis_memoire"));
 }
 ["#pEteint","#pDebut","#pBoucles","#pPause","#pMemoire","#pMode"].forEach(s=>{$(s).addEventListener("input",majPlageForm);$(s).addEventListener("change",majPlageForm);});
+function majActive(){$("#pActiveTexte").textContent=$("#pActive").checked?t("active"):t("desactivee");}
+$("#pActive").addEventListener("change",majActive);
 $("#pMoins").onclick=()=>{$("#pBoucles").value=Math.max(1,(+$("#pBoucles").value||1)-1);majPlageForm();};
 $("#pPlus").onclick=()=>{$("#pBoucles").value=(+$("#pBoucles").value||0)+1;majPlageForm();};
 const nouvelId=()=>Math.random().toString(36).slice(2,10);
