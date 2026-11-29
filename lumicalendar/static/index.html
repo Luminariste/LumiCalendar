@@ -204,7 +204,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         </div>
         <div class="doux" style="margin-top:8px" data-t="aide_transport"></div>
         <div class="doux" style="margin-top:4px" id="modeActuel"></div>
-        <label for="cVolume" data-t="volume"></label>
+        <label for="cVolume" data-t="volume_direct"></label>
         <div class="niveau" id="cVolumeTexte">–</div>
         <div class="doux" id="volInfo" style="text-align:center" hidden></div>
         <input type="range" id="cVolume" min="0" max="100" step="1" data-ta="volume">
@@ -422,7 +422,8 @@ fr:{
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
   bt_garder_volume:"Garder ce volume dans la mémoire",
   vol_apercu:"Volume de la mémoire, envoyé au Play. Le MiniMad est à {v}.",
-  aide_volume:"Le volume part quand tu lâches le curseur. Chaque envoi écrit sur la carte SD du MiniMad : règle par petites touches.",
+  volume_direct:"Volume du MiniMad, en direct",volume_envoye:"Volume {v} % envoyé",
+  aide_volume:"Réglage en direct : le volume est envoyé au MiniMad dès que tu lâches le curseur, ou à chaque appui sur −5, −1, +1, +5, et s'entend tout de suite. Rien n'est envoyé pendant que tu glisses, car chaque envoi écrit sur la carte SD du MiniMad.",
   prochain_depart:"Prochain départ",appareils:"Appareils",journal:"Journal",
   avert_heure:"L'heure du Raspberry est décalée par rapport à cet appareil. Corrige-la dans Réglages.",
   intro_planning:"Une plage dit quand commencer, quelle mémoire jouer et combien de boucles. La fin est calculée. Après la dernière boucle, le MiniMad passe en Stop (noir). Une plage datée (inauguration, jour férié) remplace les plages de la semaine ce jour-là.",
@@ -494,7 +495,8 @@ en:{
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
   bt_garder_volume:"Keep this volume in the memory",
   vol_apercu:"Memory volume, sent on Play. The MiniMad is at {v}.",
-  aide_volume:"The volume is sent when you release the slider. Each send writes to the MiniMad's SD card: adjust in small steps.",
+  volume_direct:"MiniMad volume, live",volume_envoye:"Volume {v}% sent",
+  aide_volume:"Live adjustment: the volume is sent to the MiniMad as soon as you release the slider, or on each press of −5, −1, +1, +5, and is heard right away. Nothing is sent while dragging, because each send writes to the MiniMad's SD card.",
   prochain_depart:"Next start",appareils:"Devices",journal:"Log",
   avert_heure:"The Raspberry's clock differs from this device. Fix it in Settings.",
   intro_planning:"A time slot says when to start, which memory to play and how many loops. The end is calculated. After the last loop, the MiniMad goes to Stop (black). A dated slot (opening, public holiday) replaces the weekly slots that day.",
@@ -697,8 +699,8 @@ function afficherVolume(){
 }
 $("#cMemoire").addEventListener("change",()=>{const m=memDe($("#cMemoire").value);volApercu=m?m.volume:null;afficherVolume();});
 $("#cVolume").addEventListener("input",()=>{volApercu=null;$("#volInfo").hidden=true;glisse=true;$("#cVolumeTexte").textContent=$("#cVolume").value+" %";});
-$("#cVolume").addEventListener("change",()=>{glisse=false;ordre({action:"volume",valeur:$("#cVolume").value/100});});
-$$("[data-pas]").forEach(b=>b.onclick=()=>{volApercu=null;$("#volInfo").hidden=true;const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100});});
+$("#cVolume").addEventListener("change",()=>{glisse=false;ordre({action:"volume",valeur:$("#cVolume").value/100},t("volume_envoye",{v:$("#cVolume").value}));});
+$$("[data-pas]").forEach(b=>b.onclick=()=>{volApercu=null;$("#volInfo").hidden=true;const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100},t("volume_envoye",{v:c.value}));});
 $("#btEnrVol").onclick=async()=>{const m=memDe($("#cMemoire").value);if(!m)return;m.volume=$("#cVolume").value/100;afficherMemoires();modifie();
   await enregistrer(t("volume_garde",{v:$("#cVolume").value,nom:m.nom}));};
 $("#btHeure").onclick=async()=>{if(await demander(t("heure_q")))ordre({action:"regler_heure",timestamp:Date.now()/1000},t("heure_envoyee"));};
