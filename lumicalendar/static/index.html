@@ -195,6 +195,8 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <h2 data-t="commande"></h2>
         <label for="cMemoire" style="margin-top:0" data-t="memoire"></label>
         <select id="cMemoire"></select>
+        <label for="cMode" data-t="mode_lecture"></label>
+        <select id="cMode"></select>
         <div class="transport">
           <button class="b principal" id="btPlay"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Play</button>
           <button class="b" id="btPause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>Pause</button>
@@ -416,7 +418,7 @@ fr:{
   nav_pages:"Pages",onglet_etat:"État",onglet_planning:"Planning",onglet_memoires:"Mémoires",onglet_boutons:"Boutons",onglet_reglages:"Réglages",
   connexion:"Connexion…",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
   bt_reprendre:"Reprendre le planning",commande:"Commande",memoire:"Mémoire",volume:"Volume",
-  aide_transport:"Play répète la mémoire jusqu'au Stop, avant le planning : en mode 3 ou 4, LumiCalendar relance la séquence à chaque fin ; en mode 0, 1 ou 2, le MiniMad boucle seul. Stop revient au début de la séquence (noir) et met en pause.",
+  aide_transport:"Play lance la mémoire avec ce mode, avant le planning. Modes 0, 1 et 2 : en boucle jusqu'au Stop. Modes 3 et 4 : une seule fois. Le mode n'est envoyé au MiniMad que s'il change. Stop revient au début de la séquence (noir) et met en pause.",
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
   bt_garder_volume:"Garder ce volume dans la mémoire",
   vol_apercu:"Volume de la mémoire, envoyé au Play. Le MiniMad est à {v}.",
@@ -462,7 +464,7 @@ fr:{
   rpi_injoignable:"Raspberry injoignable",rpi_injoignable_d:"Vérifie que tu es sur le wifi de l'installation.",
   moteur_arrete:"Moteur arrêté",moteur_arrete_d:"Il redémarre normalement seul en quelques secondes. Sinon : sudo systemctl restart lumi-moteur",
   m_attente:"Démarrage",m_pause:"En pause",m_manuel:"Play",m_suspendu:"Stop",m_planning:"En lecture",m_repos:"Au repos",
-  d_attente:"Le MiniMad démarre, lecture dans {s} s.",d_pause:"Play pour reprendre là où la lecture s'est arrêtée.",d_manuel:"« {nom} » en boucle jusqu'au Stop.",
+  d_attente:"Le MiniMad démarre, lecture dans {s} s.",d_pause:"Play pour reprendre là où la lecture s'est arrêtée.",d_manuel:"« {nom} » en boucle jusqu'au Stop.",d_manuel_1:"« {nom} » jouée une fois, puis Stop.",
   d_suspendu:"Plage suspendue jusqu'à {h}. « Reprendre le planning » repart à la prochaine boucle prévue ; Play lance tout de suite.",m_attente_boucle:"En attente",d_attente_boucle:"Boucle {n} sur {total} à {h} (dans {d}), à l'heure prévue par le planning. Le MiniMad attend sur le noir.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
   fin_boucle_dans:"« {nom} » · fin de boucle dans {d}",
   prochain_detail:"jusqu'à {fin} · {n} boucles · {nom}",aucune_plage_14:"Aucune plage dans les 14 prochains jours.",verif:"Vérification en cours…",
@@ -488,7 +490,7 @@ en:{
   nav_pages:"Pages",onglet_etat:"Status",onglet_planning:"Schedule",onglet_memoires:"Memories",onglet_boutons:"Buttons",onglet_reglages:"Settings",
   connexion:"Connecting…",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
   bt_reprendre:"Resume the schedule",commande:"Control",memoire:"Memory",volume:"Volume",
-  aide_transport:"Play repeats the memory until Stop, ahead of the schedule: in mode 3 or 4, LumiCalendar restarts the sequence at each end; in mode 0, 1 or 2, the MiniMad loops on its own. Stop goes back to the start of the sequence (black) and pauses.",
+  aide_transport:"Play starts the memory with this mode, ahead of the schedule. Modes 0, 1 and 2: looping until Stop. Modes 3 and 4: once. The mode is sent to the MiniMad only if it changes. Stop goes back to the start of the sequence (black) and pauses.",
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
   bt_garder_volume:"Keep this volume in the memory",
   vol_apercu:"Memory volume, sent on Play. The MiniMad is at {v}.",
@@ -533,7 +535,7 @@ en:{
   rpi_injoignable:"Raspberry unreachable",rpi_injoignable_d:"Check that you are on the installation's wifi.",
   moteur_arrete:"Engine stopped",moteur_arrete_d:"It normally restarts on its own within seconds. Otherwise: sudo systemctl restart lumi-moteur",
   m_attente:"Starting",m_pause:"Paused",m_manuel:"Play",m_suspendu:"Stop",m_planning:"Playing",m_repos:"Idle",
-  d_attente:"The MiniMad is starting, playback in {s} s.",d_pause:"Play to resume where playback stopped.",d_manuel:"“{nom}” looping until Stop.",
+  d_attente:"The MiniMad is starting, playback in {s} s.",d_pause:"Play to resume where playback stopped.",d_manuel:"“{nom}” looping until Stop.",d_manuel_1:"“{nom}” played once, then Stop.",
   d_suspendu:"Slot suspended until {h}. “Resume the schedule” restarts at the next scheduled loop; Play starts right away.",m_attente_boucle:"Waiting",d_attente_boucle:"Loop {n} of {total} at {h} (in {d}), at the time set by the schedule. The MiniMad waits on black.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
   fin_boucle_dans:"“{nom}” · loop ends in {d}",
   prochain_detail:"until {fin} · {n} loops · {nom}",aucune_plage_14:"No time slot in the next 14 days.",verif:"Checking…",
@@ -637,9 +639,10 @@ function afficherEtat(){
   const [cle,couleur]=modes[E.mode]||[E.mode,""];
   $("#texteMode").textContent=t(cle);$("#pastilleMode").className="pastille "+couleur;
   let detail="";
+  if(!modeChoisi&&E.niveaux?.mode_lecture!=null){$("#cMode").value=String(E.niveaux.mode_lecture);modeChoisi=true;}
   if(E.mode==="attente_minimad")detail=t("d_attente",{s:E.pret_dans});
   else if(E.mode==="pause")detail=t("d_pause");
-  else if(E.mode==="manuel")detail=t("d_manuel",{nom:E.boucle?.nom||memNom(E.manuel?.memoire)});
+  else if(E.mode==="manuel")detail=t(MODES[E.niveaux?.mode_lecture]?.seul===false?"d_manuel_1":"d_manuel",{nom:E.boucle?.nom||memNom(E.manuel?.memoire)});
   else if(E.mode==="suspendu")detail=t("d_suspendu",{h:hmTs(E.suspendu_jusqua)});
   else if(E.mode==="attente_boucle"&&E.plage_en_cours?.depart_prevu){const dp=E.plage_en_cours.depart_prevu;
     detail=t("d_attente_boucle",{n:E.plage_en_cours.attente+1,total:E.plage_en_cours.boucles,h:new Date(dp*1000).toLocaleTimeString(t("locale")),d:duree(dp-E.horodatage-(Date.now()/1000-E._recu))});}
@@ -675,7 +678,9 @@ function afficherEtat(){
 }
 $("#btSync").onclick=()=>ordre({action:"etat_minimad"},t("demande_envoyee"));
 $("#btReprendre").onclick=()=>ordre({action:"reprendre"},t("planning_repris"));
-$("#btPlay").onclick=()=>{volApercu=null;ordre({action:"play",memoire:$("#cMemoire").value},"Play");};
+let modeChoisi=false;
+$("#cMode").addEventListener("change",()=>{modeChoisi=true;});
+$("#btPlay").onclick=()=>{volApercu=null;modeChoisi=true;ordre({action:"play",memoire:$("#cMemoire").value,mode:+$("#cMode").value},"Play");};
 $("#btPause").onclick=()=>ordre({action:"pause"},"Pause");
 $("#btStop").onclick=()=>ordre({action:"stop"},"Stop");
 // Le curseur montre le volume du MiniMad. Quand on choisit une autre mémoire, il montre son volume
@@ -818,7 +823,8 @@ function afficherMemoires(){
     R.sequences.splice(+b.dataset.supprS,1);afficherMemoires();modifie();});
   remplirCommande();
 }
-function remplirCommande(){const v=$("#cMemoire").value;optionsMemoires($("#cMemoire"),v&&memDe(v)?v:R.memoires[0]?.id);}
+function remplirCommande(){const v=$("#cMemoire").value;optionsMemoires($("#cMemoire"),v&&memDe(v)?v:R.memoires[0]?.id);
+  const m=$("#cMode").value;optionsModes($("#cMode"),m!==""?+m:(E?.niveaux?.mode_lecture??3));}
 $("#btAjoutMem").onclick=()=>{const s=R.sequences[0];if(!s)return toast(t("sequence_utilisee"),true);
   R.memoires.push({id:nouvelId(),nom:t("nouvelle_memoire",{n:R.memoires.length+1}),sequence:s.index,volume:1});afficherMemoires();modifie();};
 $("#btAjoutSeq").onclick=()=>{const idx=R.sequences.length?Math.max(...R.sequences.map(s=>s.index))+1:0;R.sequences.push({index:idx,nom:t("sequence")+" "+idx,duree:60});afficherMemoires();modifie();};

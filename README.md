@@ -105,7 +105,7 @@ Ce sont les 5 modes « Playback mode » de MadMapper, dans l'ordre de la liste (
 | 3 | Play media once and blackout |
 | 4 | Play media once and freeze |
 
-Le MiniMad garde le dernier mode reçu : chaque plage dit son mode, et LumiCalendar ne l'envoie à son début que s'il est différent du dernier envoyé (c'est une écriture sur la carte SD). Play utilise le mode en cours, affiché dans État. Pour le comptage, LumiCalendar relance chaque boucle (`/replay`) en modes 3 et 4, et laisse le MiniMad enchaîner seul en modes 0, 1 et 2 ; en modes 1 et 2, une boucle = toute la liste.
+Le MiniMad garde le dernier mode reçu : chaque plage dit son mode, et LumiCalendar ne l'envoie à son début que s'il est différent du dernier envoyé (c'est une écriture sur la carte SD). Dans État, la carte Commande a aussi un choix de mode : Play lance la mémoire en boucle jusqu'au Stop (modes 0, 1, 2) ou une seule fois puis Stop (modes 3, 4). Pour le comptage, LumiCalendar relance chaque boucle (`/replay`) en modes 3 et 4, et laisse le MiniMad enchaîner seul en modes 0, 1 et 2 ; en modes 1 et 2, une boucle = toute la liste.
 
 ### Heures de départ des boucles
 

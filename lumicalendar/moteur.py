@@ -241,11 +241,17 @@ class Moteur:
             if self.manuel:
                 mem = planning.memoire(self.reglages, self.manuel.get("memoire"))
                 if mem and planning.sequence(self.reglages, mem["sequence"]):
-                    # Mode du MiniMad = dernier envoyé. S'il boucle seul, on compte sans relancer.
+                    # Mode du MiniMad = dernier envoyé. Modes 3 et 4 : une seule fois, puis Stop.
+                    # Modes 0, 1 et 2 : le MiniMad boucle seul, on compte sans relancer.
                     m = self.mode_actuel()
                     index_mode = self.niveaux.get("mode_lecture")
-                    auto = bool(m and m["seul"] and self.manuel.get("lance"))
+                    if self.manuel.get("lance") and m and not m["seul"]:
+                        self.manuel = None
+                        return self.arreter("fin_une_fois", nom=mem["nom"])
+                    precedent = commun.MODES_LECTURE.get(self.manuel.get("mode_lance"))
+                    auto = bool(m and m["seul"] and self.manuel.get("lance") and precedent and precedent["seul"])
                     self.manuel["lance"] = True
+                    self.manuel["mode_lance"] = index_mode
                     return self.lancer(mem, "manuel", relance_auto=auto,
                                        duree=planning.duree_boucle(self.reglages, mem["id"], index_mode))
                 self.manuel = None
@@ -309,6 +315,7 @@ class Moteur:
         # Le MiniMad enchaîne seul seulement si la boucle précédente vient de se finir sans interruption.
         auto = (planning.mode_plage(self.reglages, p)["seul"] and pc.get("lancee", False)
                 and pc.get("derniere") == n - 1)
+        self.appliquer_mode(p.get("mode_lecture"))  # au cas où un Play manuel l'a changé
         pc.update(jouees=n + 1, lancee=True, derniere=n, attente=None, depart_prevu=None)
         return self.lancer(mem, "planning", p.get("pause", 0), n + 1, pc["boucles"], auto, duree)
 
@@ -329,12 +336,19 @@ class Moteur:
                 mem = planning.memoire(self.reglages, o.get("memoire"))
                 if not mem or not planning.sequence(self.reglages, mem["sequence"]):
                     return self.noter("memoire_inconnue", logging.WARNING)
+                mode = o.get("mode")
+                if mode not in commun.MODES_LECTURE:
+                    mode = None
                 if self.boucle and self.boucle.get("memoire") == mem["id"] and not self.pause_depuis:
+                    # Même mémoire déjà en cours : on ne la coupe pas. Le nouveau mode vaut dès la fin de cette boucle.
+                    mode_avant = self.niveaux.get("mode_lecture")
+                    self.appliquer_mode(mode)
                     if self.boucle["origine"] == "planning":
-                        self.manuel = {"memoire": mem["id"], "lance": True}
+                        self.manuel = {"memoire": mem["id"], "lance": True, "mode_lance": mode_avant}
                         self.boucle["origine"] = "manuel"
                         return self.noter("continue_manuel")
                     return
+                self.appliquer_mode(mode)
                 self.manuel = {"memoire": mem["id"], "lance": False}
                 self.suspendu_jusqua = None
                 self.pret_a = min(self.pret_a, t)

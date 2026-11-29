@@ -167,7 +167,7 @@ class TestMoteur(unittest.TestCase):
         commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
         self.m.recharger_si_modifie()
         self.m.ordre({"action": "play", "memoire": "a"})
-        self.assertIn("Loop started: “Courte 60”", self.m.evenements[-1]["texte"])
+        self.assertIn("Play: “Courte 60”", self.m.evenements[-1]["texte"])
 
     def test_boutons(self):
         self.m.appuyer({"appuis": ["yellow", "red"], "duree": 0.1})
@@ -241,6 +241,22 @@ class TestMoteur(unittest.TestCase):
         self.assertTrue(departs)
         for d in departs:  # chaque départ tombe sur la grille (à la tolérance près)
             self.assertLess((d - origine) % 2, 0.5)
+
+    def test_play_une_fois(self):
+        self.m.ordre({"action": "play", "memoire": "a", "mode": 3})
+        self.tourner(2.5)
+        adresses = [a for a, _ in self.recus()]
+        self.assertEqual(adresses[0], "/playback_mode/3")
+        self.assertEqual(adresses[-2:], ["/replay", "/pause"])  # Stop après l'unique boucle
+        self.assertEqual(adresses.count("/replay"), 2)  # un lancement + le replay du Stop
+        self.assertIsNone(self.m.manuel)
+
+    def test_play_en_boucle_mode_0(self):
+        self.m.ordre({"action": "play", "memoire": "a", "mode": 0})
+        self.tourner(2.5)
+        adresses = [a for a, _ in self.recus()]
+        self.assertEqual(adresses.count("/replay"), 1)  # le MiniMad boucle seul
+        self.assertIsNotNone(self.m.manuel)
 
     def test_play_suit_le_dernier_mode(self):
         self.m.appliquer_mode(0)  # dernier mode envoyé : le MiniMad boucle seul

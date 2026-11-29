@@ -49,7 +49,8 @@
     volume_memoire: ["Volume {pct} % pour « {nom} ».", "Volume {pct}% for “{nom}”."],
     volume_manuel: ["Volume : {pct} % (manuel).", "Volume: {pct}% (manual)."],
     mode_envoye: ["Mode de lecture envoyé au MiniMad : {mode}.", "Playback mode sent to the MiniMad: {mode}."],
-    boucle_manuel: ["Boucle lancée : « {nom} » (Play, jusqu'au Stop).", "Loop started: “{nom}” (Play, until Stop)."],
+    boucle_manuel: ["Play : « {nom} ».", "Play: “{nom}”."],
+    fin_une_fois: ["Stop : « {nom} » jouée une fois.", "Stop: “{nom}” played once."],
     boucle_n: ["Boucle {n} sur {total} : « {nom} ».", "Loop {n} of {total}: “{nom}”."],
     stop_fin_plage: ["Stop : fin de la plage « {nom} », dernière boucle terminée.", "Stop: end of time slot “{nom}”, last loop finished."],
     stop_attente: ["Stop (noir) en attendant la prochaine boucle prévue.", "Stop (black) while waiting for the next scheduled loop."],
@@ -141,7 +142,9 @@
     if (manuel) {
       const m = mem(manuel.memoire);
       if (m && seq(m.sequence)) {
-        const auto = MODES[niveaux.mode_lecture]?.seul && manuel.lance; manuel.lance = true;
+        const md = MODES[niveaux.mode_lecture];
+        if (manuel.lance && md && !md.seul) { manuel = null; return arreter("fin_une_fois", { nom: m.nom }); }
+        const auto = md?.seul && manuel.lance && MODES[manuel.mode_lance]?.seul; manuel.lance = true; manuel.mode_lance = niveaux.mode_lecture;
         return lancer(m, "manuel", 0, null, null, auto, dureeBoucle(m.id, niveaux.mode_lecture));
       }
       manuel = null;
@@ -175,6 +178,7 @@
         pc.depart_prevu = depart; return;
       }
       const auto = MODES[p.mode_lecture].seul && pc.lancee && pc.derniere === n - 1;
+      appliquerMode(p.mode_lecture);
       Object.assign(pc, { jouees: n + 1, lancee: true, derniere: n, attente: null, depart_prevu: null });
       return lancer(m, "planning", p.pause || 0, n + 1, pc.boucles, auto, duree);
     }
@@ -208,10 +212,13 @@
           osc("/play"); boucle.fin += ts - pauseDepuis; if (plageEnCours && boucle.origine === "planning") plageEnCours.origine += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
         }
         const m = mem(o.memoire); if (!m) break;
+        const mode = MODES[o.mode] ? o.mode : null;
         if (boucle && boucle.memoire === m.id && !pauseDepuis) {
-          if (boucle.origine === "planning") { manuel = { memoire: m.id, lance: true }; boucle.origine = "manuel"; noter("continue_manuel"); }
+          const avant = niveaux.mode_lecture; appliquerMode(mode);
+          if (boucle.origine === "planning") { manuel = { memoire: m.id, lance: true, mode_lance: avant }; boucle.origine = "manuel"; noter("continue_manuel"); }
           break;
         }
+        appliquerMode(mode);
         manuel = { memoire: m.id, lance: false }; suspendu = null; boucle = null; pauseDepuis = null; break;
       }
       case "pause": if (boucle && !pauseDepuis) { osc("/pause"); pauseDepuis = ts; noter("pause"); } break;
