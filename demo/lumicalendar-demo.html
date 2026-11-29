@@ -114,6 +114,16 @@ input[type=range]{padding:0;height:44px;accent-color:var(--accent);background:no
 .modale.visible{display:flex}
 .modale .carte{width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .toast{position:fixed;left:50%;top:calc(12px + var(--marge-haut,env(safe-area-inset-top,0px)));transform:translateX(-50%);background:var(--texte);color:var(--fond);padding:10px 16px;border-radius:12px;z-index:30;display:none;max-width:90vw;font-weight:600}
+.info{appearance:none;border:1.5px solid currentColor;background:none;color:var(--doux);width:22px;height:22px;border-radius:50%;
+  font:italic 700 13px Georgia,serif;line-height:1;margin-left:8px;padding:0;cursor:pointer;vertical-align:middle;text-transform:none;letter-spacing:0;
+  position:relative;flex:none}
+.info::after{content:"";position:absolute;inset:-11px}
+.info:hover,.info[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
+.info:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+.bulle{position:fixed;z-index:40;max-width:min(340px,calc(100vw - 32px));background:var(--texte);color:var(--fond);padding:12px 14px;border-radius:12px;
+  font-size:14px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.bulle p{margin:0}.bulle p+p{margin-top:8px}
+.bulle code{background:none;border:0;color:inherit;padding:0}
 .toast.visible{display:block}.toast.erreur{background:var(--rouge);color:#fff}
 .niveau{font-size:30px;font-weight:750;text-align:center;font-variant-numeric:tabular-nums}
 .fin-prevue{background:var(--carte2);border:1px solid var(--bord);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:15px}
@@ -191,7 +201,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <div class="boutons" id="blocReprendre" hidden><button class="b" id="btReprendre" data-t="bt_reprendre"></button></div>
       </div>
       <div class="carte">
-        <h2 data-t="commande"></h2>
+        <h2 data-t="commande" data-aide="aide_transport"></h2>
         <label for="cMemoire" style="margin-top:0" data-t="memoire"></label>
         <select id="cMemoire"></select>
         <label for="cMode" data-t="mode_lecture"></label>
@@ -201,9 +211,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
           <button class="b" id="btPause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>Pause</button>
           <button class="b danger" id="btStop"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg>Stop</button>
         </div>
-        <div class="doux" style="margin-top:8px" data-t="aide_transport"></div>
-        <div class="doux" style="margin-top:4px" id="modeActuel"></div>
-        <label for="cVolume" data-t="volume_direct"></label>
+        <label for="cVolume" data-t="volume_direct" data-aide="aide_volume"></label>
         <div class="niveau" id="cVolumeTexte">–</div>
         <div class="doux" id="volInfo" style="text-align:center" hidden></div>
         <input type="range" id="cVolume" min="0" max="100" step="1" data-ta="volume">
@@ -212,7 +220,6 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
           <button class="b petit" data-pas="1">+1</button><button class="b petit" data-pas="5">+5</button>
           <button class="b" id="btEnrVol" data-t="bt_garder_volume"></button>
         </div>
-        <div class="doux" style="margin-top:8px" data-t="aide_volume"></div>
       </div>
     </div>
     <div class="colonne">
@@ -226,7 +233,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 
 <!-- PLANNING -->
 <section id="planning">
-  <p class="intro" data-t="intro_planning"></p>
+  <h2 data-t="plages" data-aide="intro_planning"></h2>
   <div class="liste-plages" id="listePlages"></div>
   <div class="boutons">
     <button class="b principal" id="btAjoutPlage" data-t="bt_ajout_plage"></button>
@@ -238,14 +245,12 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 <section id="memoires">
   <div class="grille reglages">
     <div class="carte">
-      <h2 data-t="memoires"></h2>
-      <p class="intro" style="font-size:14px" data-t="intro_memoires"></p>
+      <h2 data-t="memoires" data-aide="intro_memoires"></h2>
       <div id="listeMemoires" style="display:grid;gap:10px"></div>
       <div class="boutons"><button class="b" id="btAjoutMem" data-t="bt_ajout_memoire"></button></div>
     </div>
     <div class="carte">
-      <h2 data-t="sequences_madmapper"></h2>
-      <p class="intro" style="font-size:14px" data-t="intro_sequences"></p>
+      <h2 data-t="sequences_madmapper" data-aide="intro_sequences"></h2>
       <div id="listeSequences" style="display:grid;gap:10px"></div>
       <div class="boutons"><button class="b" id="btAjoutSeq" data-t="bt_ajout_sequence"></button></div>
     </div>
@@ -256,8 +261,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 <section id="boutons">
   <div class="grille reglages">
     <div class="carte">
-      <h2 data-t="boutons_minimad"></h2>
-      <p class="intro" style="font-size:14px" data-t="intro_boutons"></p>
+      <h2 data-t="boutons_minimad" data-aide="intro_boutons avert_boutons"></h2>
       <div class="boitier" id="boitier">
         <div class="haut">
           <button class="bp red" data-bp="red" data-t="b_red"></button>
@@ -278,10 +282,9 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <button class="b" data-combo="down" data-duree="1.5"><span data-t="rc_recommencer"></span><small data-t="rc_recommencer_d"></small></button>
         <button class="b danger" data-combo="red,blue" data-duree="3" data-confirmer="rc_eteindre_q"><span data-t="rc_eteindre"></span><small data-t="rc_eteindre_d"></small></button>
       </div>
-      <div class="avert" data-t="avert_boutons"></div>
     </div>
     <div class="carte">
-      <h2 data-t="role_boutons"></h2>
+      <h2 data-t="role_boutons" data-aide="source_boutons"></h2>
       <div class="tableau"><table class="aide-boutons">
         <tr><td data-t="b_down"></td><td data-t="role_bas"></td></tr>
         <tr><td data-t="role_gd_t"></td><td data-t="role_gd"></td></tr>
@@ -290,7 +293,6 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <tr><td data-t="role_lum_t"></td><td data-t="role_lum"></td></tr>
         <tr><td data-t="role_ext_t"></td><td data-t="role_ext"></td></tr>
       </table></div>
-      <div class="doux" style="margin-top:8px" data-th="source_boutons"></div>
     </div>
   </div>
 </section>
@@ -312,8 +314,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
           <div><label for="rgAttente" data-t="attente"></label><input id="rgAttente" type="number" min="0" inputmode="numeric" class="num"></div>
           <div><label for="rgSsh" data-t="utilisateur_ssh"></label><input id="rgSsh" autocapitalize="off"></div>
         </div>
-        <h3 data-t="retour_etat"></h3>
-        <div class="doux" data-t="aide_retour"></div>
+        <h3 data-t="retour_etat" data-aide="aide_retour"></h3>
         <div id="retour" class="doux" style="margin-top:6px"></div>
         <div class="boutons"><button class="b" id="btSync" data-t="bt_sync"></button></div>
       </div>
@@ -340,11 +341,10 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <select id="rgTheme"><option value="" data-t="theme_auto"></option><option value="light" data-t="theme_clair"></option><option value="dark" data-t="theme_sombre"></option></select>
       </div>
       <div class="carte">
-        <h2 data-t="heure"></h2>
+        <h2 data-t="heure" data-aide="aide_heure"></h2>
         <div class="ligne"><span data-t="heure_pi"></span><b class="num" id="heurePi">–</b></div>
         <div class="ligne"><span data-t="heure_tel"></span><b class="num" id="heureTel">–</b></div>
         <div class="boutons"><button class="b" id="btHeure" data-t="bt_heure"></button></div>
-        <div class="doux" style="margin-top:8px" data-t="aide_heure"></div>
       </div>
       <div class="carte">
         <h2>Raspberry</h2>
@@ -353,19 +353,17 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <div class="ligne"><span>Version</span><b id="version">–</b></div>
       </div>
       <div class="carte">
-        <h2 data-t="maj"></h2>
-        <div class="doux" data-t="aide_maj"></div>
+        <h2 data-t="maj" data-aide="aide_maj"></h2>
         <label for="fichierMaj" data-t="fichier_zip"></label><input type="file" id="fichierMaj" accept=".zip,application/zip">
         <div class="boutons"><button class="b" id="btMaj" data-t="bt_maj"></button></div>
         <div class="doux" id="resultatMaj"></div>
       </div>
       <div class="carte">
-        <h2 data-t="maintenance"></h2>
+        <h2 data-t="maintenance" data-aide="aide_eteindre"></h2>
         <div class="boutons">
           <button class="b" id="btRebootMinimad" data-t="bt_reboot_minimad"></button>
           <button class="b danger" id="btEteindre" data-t="bt_eteindre"></button>
         </div>
-        <div class="doux" style="margin-top:8px" data-t="aide_eteindre"></div>
       </div>
     </div>
   </div>
@@ -408,6 +406,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 </div></div>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="bulle" id="bulle" role="tooltip" hidden></div>
 
 <script>
 // Moteur LumiCalendar simulé dans le navigateur, pour la démonstration sans Raspberry.
@@ -703,7 +702,7 @@ const TEXTES = {
 fr:{
   demo_bandeau:"Démonstration : MiniMad simulé dans ton navigateur, rien n'est envoyé.",
   nav_pages:"Pages",onglet_etat:"État",onglet_planning:"Planning",onglet_memoires:"Mémoires",onglet_boutons:"Boutons",onglet_reglages:"Réglages",
-  connexion:"Connexion…",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
+  connexion:"Connexion…",aide:"Aide",plages:"Plages",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
   bt_reprendre:"Reprendre le planning",commande:"Commande",memoire:"Mémoire",volume:"Volume",
   aide_transport:"Play lance la mémoire avec ce mode, avant le planning. Modes 0, 1 et 2 : en boucle jusqu'au Stop. Modes 3 et 4 : une seule fois. Le mode n'est envoyé au MiniMad que s'il change. Stop revient au début de la séquence (noir) et met en pause.",
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
@@ -776,7 +775,7 @@ fr:{
 en:{
   demo_bandeau:"Demo: the MiniMad is simulated in your browser, nothing is sent.",
   nav_pages:"Pages",onglet_etat:"Status",onglet_planning:"Schedule",onglet_memoires:"Memories",onglet_boutons:"Buttons",onglet_reglages:"Settings",
-  connexion:"Connecting…",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
+  connexion:"Connecting…",aide:"Help",plages:"Time slots",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
   bt_reprendre:"Resume the schedule",commande:"Control",memoire:"Memory",volume:"Volume",
   aide_transport:"Play starts the memory with this mode, ahead of the schedule. Modes 0, 1 and 2: looping until Stop. Modes 3 and 4: once. The mode is sent to the MiniMad only if it changes. Stop goes back to the start of the sequence (black) and pauses.",
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
@@ -871,10 +870,28 @@ function traduire(){
   $$("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
   $$("[data-th]").forEach(e=>e.innerHTML=t(e.dataset.th));
   $$("[data-ta]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.ta)));
+  $$("[data-aide]").forEach(e=>{const b=document.createElement("button");b.type="button";b.className="info";b.textContent="i";
+    b.setAttribute("aria-label",t("aide"));b.setAttribute("aria-expanded","false");b.dataset.cles=e.dataset.aide;e.appendChild(b);});
+  $("#bulle").hidden=true;
   $("#pJours").innerHTML=t("jours_noms").map((j,i)=>`<label title="${j}"><input type="checkbox" value="${i}">${t("jours_init")[i]}</label>`).join("");
   $("#rgLangue").value=LANGUE;
 }
 function changerLangue(l){if(!TEXTES[l]||l===LANGUE&&document.documentElement.lang===l)return;LANGUE=l;ecrireLocal("lumi-langue",l);traduire();if(R)afficherTout();afficherEtat();}
+function fermerBulle(){$("#bulle").hidden=true;$$(".info[aria-expanded=true]").forEach(b=>b.setAttribute("aria-expanded","false"));}
+document.addEventListener("click",e=>{
+  const b=e.target.closest(".info");
+  if(!b){if(!e.target.closest("#bulle"))fermerBulle();return;}
+  e.preventDefault();e.stopPropagation();
+  const ouverte=b.getAttribute("aria-expanded")==="true";fermerBulle();if(ouverte)return;
+  const bulle=$("#bulle");bulle.innerHTML=b.dataset.cles.split(" ").map(k=>"<p>"+t(k)+"</p>").join("");bulle.hidden=false;
+  b.setAttribute("aria-expanded","true");bulleOuverteA=Date.now();
+  const r=b.getBoundingClientRect(),l=bulle.offsetWidth,hb=bulle.offsetHeight;
+  bulle.style.left=Math.max(16,Math.min(window.innerWidth-l-16,r.left+r.width/2-l/2))+"px";
+  bulle.style.top=(r.bottom+8+hb>window.innerHeight-90?Math.max(8,r.top-hb-8):r.bottom+8)+"px";
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")fermerBulle();});
+let bulleOuverteA=0;
+window.addEventListener("scroll",()=>{if(Date.now()-bulleOuverteA>400)fermerBulle();},{passive:true});
 traduire();
 $("#texteMode").textContent=t("connexion");
 
@@ -912,7 +929,7 @@ function dureeBoucle(memId, mode){
 
 // ---------- onglets ----------
 function ouvrirOnglet(nom){$$("nav.onglets button").forEach(x=>x.classList.toggle("actif",x.dataset.onglet===nom));$$("main section").forEach(s=>s.classList.toggle("actif",s.id===nom));window.scrollTo(0,0);}
-$$("nav.onglets button").forEach(b=>b.onclick=()=>ouvrirOnglet(b.dataset.onglet));
+$$("nav.onglets button").forEach(b=>b.onclick=()=>{fermerBulle();ouvrirOnglet(b.dataset.onglet);});
 
 // ---------- état ----------
 async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); E._recu=Date.now()/1000; }catch(e){ E=null; } afficherEtat(); }
@@ -952,8 +969,6 @@ function afficherEtat(){
     $("#cRestantes").textContent=E.boucles_restantes;
     $("#cFin").textContent=hm(E.fenetre.fin);
   } else $("#blocCompte").hidden=true;
-  const ml=E.niveaux?.mode_lecture;
-  $("#modeActuel").textContent=ml==null?t("mode_inconnu"):t("mode_actuel",{mode:modeTexte(ml)});
   $("#prochain").innerHTML=E.prochaine?`<div style="font-size:20px;font-weight:700">${h(jourTexte(E.prochaine.debut))}</div><div class="doux num">${h(t("prochain_detail",{fin:hm(E.prochaine.fin),n:E.prochaine.boucles,nom:(E.prochaine.nom||"")+" · "+(E.prochaine.nom_memoire||memNom(E.prochaine.memoire))}))}</div>`:`<span class="doux">${h(t("aucune_plage_14"))}</span>`;
   $("#appareils").innerHTML=(E.appareils||[]).map(a=>`<div class="ligne"><span style="color:var(--texte)"><span class="pastille ${a.joignable?"vert":"rouge"}" style="display:inline-block;margin-right:8px"></span>${h(a.nom)}</span><span class="num">${h(a.ip)}</span></div>`).join("")||h(t("verif"));
   const s=E.systeme||{};
