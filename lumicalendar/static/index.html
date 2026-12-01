@@ -362,6 +362,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <a class="b" style="display:inline-flex;margin-bottom:12px" href="https://github.com/Luminariste/LumiCalendar/archive/refs/heads/main.zip" target="_blank" rel="noopener" data-t="lien_zip"></a>
         <label for="fichierMaj" data-t="fichier_zip"></label><input type="file" id="fichierMaj" accept=".zip,application/zip">
         <div class="boutons"><button class="b" id="btMaj" data-t="bt_maj"></button></div>
+        <div class="ligne" style="margin-top:10px"><span data-t="version_installee"></span><b class="num" id="versionMaj">–</b></div>
         <div class="doux" id="resultatMaj"></div>
       </div>
       <div class="carte">
@@ -487,7 +488,8 @@ fr:{
   demande_envoyee:"Demande envoyée",planning_repris:"Planning repris",heure_q:"Régler l'heure du Raspberry sur celle de cet appareil ?",heure_envoyee:"Heure envoyée",
   reboot_q:"Redémarrer le MiniMad ? Lumière et son s'arrêtent environ une minute.",reboot_ok:"Redémarrage demandé",
   eteindre_q:"Éteindre le MiniMad puis le Raspberry ? Il faudra couper puis remettre le courant pour rallumer.",eteindre_ok:"Extinction en cours",
-  choisis_zip:"Choisis d'abord le fichier .zip.",envoi:"Envoi…",maj_recue:"Fichier reçu, installation en cours… La page se rechargera.",long:"(long)",
+  choisis_zip:"Choisis d'abord le fichier .zip.",envoi:"Envoi…",maj_recue:"Fichier reçu, installation en cours (environ 1 min)… La page se rechargera toute seule.",version_installee:"Version installée",
+  maj_sans_reponse:"Pas de réponse après 2 min. Recharge la page et regarde la version installée.",maj_faite:"Mise à jour terminée : version {avant} → {apres}.",long:"(long)",
   jours_noms:["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"],jours_init:["L","M","M","J","V","S","D"],locale:"fr-FR",
 },
 en:{
@@ -559,7 +561,8 @@ en:{
   demande_envoyee:"Request sent",planning_repris:"Schedule resumed",heure_q:"Set the Raspberry's clock to this device's time?",heure_envoyee:"Time sent",
   reboot_q:"Restart the MiniMad? Light and sound stop for about a minute.",reboot_ok:"Restart requested",
   eteindre_q:"Shut down the MiniMad, then the Raspberry? You will need to cut and restore power to start again.",eteindre_ok:"Shutting down",
-  choisis_zip:"Choose the .zip file first.",envoi:"Sending…",maj_recue:"File received, installing… The page will reload.",long:"(long)",
+  choisis_zip:"Choose the .zip file first.",envoi:"Sending…",maj_recue:"File received, installing (about 1 min)… The page will reload by itself.",version_installee:"Installed version",
+  maj_sans_reponse:"No answer after 2 min. Reload the page and check the installed version.",maj_faite:"Update done: version {avant} → {apres}.",long:"(long)",
   jours_noms:["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],jours_init:["M","T","W","T","F","S","S"],locale:"en-GB",
 }};
 // Les 5 modes « Playback mode » de MadMapper, dans l'ordre (/playback_mode/N). Le MiniMad garde le dernier reçu.
@@ -651,6 +654,8 @@ $$("nav.onglets button").forEach(b=>b.onclick=()=>{fermerBulle();ouvrirOnglet(b.
 
 // ---------- état ----------
 async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); E._recu=Date.now()/1000; }catch(e){ E=null; } afficherEtat(); }
+function annoncerMaj(){try{const m=JSON.parse(sessionStorage.getItem("majFaite")||"null");if(!m||!E)return;sessionStorage.removeItem("majFaite");
+  const txt=t("maj_faite",{avant:m.avant||"?",apres:E.version});toast(txt);$("#resultatMaj").textContent=txt;}catch(e){}}
 function afficherEtat(){
   const tel=new Date();
   $("#heureTel").textContent=tel.toLocaleTimeString(t("locale"))+" "+tel.toLocaleDateString(t("locale"),{day:"2-digit",month:"2-digit"});
@@ -693,7 +698,7 @@ function afficherEtat(){
   $("#temperature").textContent=s.temperature!=null?s.temperature+" °C":"–";
   $("#alim").textContent=s.alimentation==null?"–":s.alimentation==="0x0"?t("alim_ok"):t("alim_ko",{v:s.alimentation});
   $("#journal").innerHTML=(E.evenements||[]).slice().reverse().map(ev=>`<div class="${ev.alerte?"alerte":""}"><span class="doux num">${ev.t.slice(8,10)}/${ev.t.slice(5,7)} ${ev.t.slice(11,19)}</span> ${h(ev.texte)}</div>`).join("");
-  $("#version").textContent=`${E.version}${E.simulation?" · simulation":""}`;
+  $("#version").textContent=`${E.version}${E.simulation?" · simulation":""}`;$("#versionMaj").textContent=E.version;
   const ret=E.retour_minimad||[];
   $("#retour").innerHTML=ret.length?ret.map(r=>`<div class="ligne"><span><code>${h(r.adresse)}</code></span><span class="num">${h(r.valeurs.join(" "))} <span class="doux">${r.t.slice(11,19)}</span></span></div>`).join(""):h(t("rien_recu"));
   afficherVolume();
@@ -878,16 +883,18 @@ $("#btAjoutPixlite").onclick=()=>{R.pixlites.push({nom:t("appareil")+" "+(R.pixl
 $("#btRebootMinimad").onclick=async()=>{if(await demander(t("reboot_q")))ordre({action:"redemarrer_minimad"},t("reboot_ok"));};
 $("#btEteindre").onclick=async()=>{if(await demander(t("eteindre_q")))ordre({action:"eteindre"},t("eteindre_ok"));};
 $("#btMaj").onclick=async()=>{const f=$("#fichierMaj").files[0];if(!f)return toast(t("choisis_zip"),true);
-  $("#resultatMaj").textContent=t("envoi");
+  const avant=E?.version;$("#resultatMaj").textContent=t("envoi");
   try{await api.envoyer("POST","/api/maj",f,true);$("#resultatMaj").textContent=t("maj_recue");
-    const debut=Date.now();const x=setInterval(async()=>{try{const r=await api.get("/api/maj");if(r.fin&&r.fin*1000>debut-5000){clearInterval(x);$("#resultatMaj").textContent=r.message;if(r.ok)setTimeout(()=>location.reload(),3000);}}catch(e){}if(Date.now()-debut>120000)clearInterval(x);},2000);}
+    const debut=Date.now();const x=setInterval(async()=>{try{const r=await api.get("/api/maj");if(r.fin&&r.fin*1000>debut-5000){clearInterval(x);$("#resultatMaj").textContent=r.message;
+      if(r.ok){try{sessionStorage.setItem("majFaite",JSON.stringify({avant,message:r.message}));}catch(e){}setTimeout(()=>location.reload(),4000);}}}catch(e){}
+      if(Date.now()-debut>120000){clearInterval(x);$("#resultatMaj").textContent=t("maj_sans_reponse");}},2000);}
   catch(e){$("#resultatMaj").textContent="";toast(e.message,true);}
 };
 
 // ---------- démarrage ----------
 chargerReglages().catch(e=>toast(t("reglages_illisibles",{e:e.message}),true));
-rafraichirEtat();
 setInterval(rafraichirEtat,2000);
+rafraichirEtat().then(annoncerMaj);
 setInterval(()=>{if(E&&!document.hidden)afficherEtat();},1000);
 </script>
 </body>
