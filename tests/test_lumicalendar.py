@@ -297,5 +297,37 @@ class TestMoteur(unittest.TestCase):
         self.assertIsNone(self.m.boucle)
 
 
+    def test_raspberry_seul_redemarre_pendant_une_plage(self):
+        self.ecrire_plage(boucles=1000, memoire="a")
+        self.m.TOLERANCE = 0.2
+        fin = time.time() + 3
+        while time.time() < fin and not (self.m.boucle and self.m.boucle["origine"] == "planning"):
+            self.m.tic()
+            time.sleep(0.02)
+        self.assertIsNotNone(self.m.boucle)
+        numero = self.m.boucle["numero"]
+        self.m.simulation = False
+        self.m.sauver_reprise()  # ce que le Raspberry a noté sur la carte SD avant d'être débranché
+        self.m.simulation = True
+        # Le Raspberry redémarre : nouveau moteur, le MiniMad allumé depuis 1 h joue toujours la boucle
+        self.m = moteur.Moteur(simulation=True, port_simulation=self.recepteur.getsockname()[1])
+        self.m.TOLERANCE = 0.2
+        self.m.uptime_minimad = lambda: 3600
+        self.m.arret_initial_fait = False
+        self.m.preparer_reprise_apres_coupure()
+        time.sleep(0.2)
+        self.recus()
+        self.assertEqual(self.m.boucle["numero"], numero)
+        departs = []
+        fin = time.time() + 1.5
+        while time.time() < fin:
+            self.m.tic()
+            departs += [a for a, _ in self.recus()]
+            time.sleep(0.02)
+        self.assertNotIn("/pause", departs)  # aucun Stop
+        self.assertIn("/replay", departs)  # la boucle suivante part sur la grille
+        self.assertGreater(self.m.boucle["numero"], numero)
+
+
 if __name__ == "__main__":
     unittest.main()
