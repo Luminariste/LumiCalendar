@@ -202,7 +202,7 @@
     const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.4.4 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.4.5 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
