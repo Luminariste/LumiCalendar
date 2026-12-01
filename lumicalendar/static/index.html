@@ -419,7 +419,7 @@ const TEXTES = {
 fr:{
   demo_bandeau:"Démonstration : MiniMad simulé dans ton navigateur, rien n'est envoyé.",
   nav_pages:"Pages",onglet_etat:"État",onglet_planning:"Planning",onglet_memoires:"Mémoires",onglet_boutons:"Boutons",onglet_reglages:"Réglages",
-  connexion:"Connexion…",aide:"Aide",plages:"Plages",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
+  connexion:"Connexion…",aide:"Aide",appareil:"Appareil",plages:"Plages",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
   bt_reprendre:"Reprendre le planning",commande:"Commande",memoire:"Mémoire",volume:"Volume",
   aide_transport:"Play lance la mémoire avec ce mode, avant le planning. Modes 0, 1 et 2 : en boucle jusqu'au Stop. Modes 3 et 4 : une seule fois. Le mode n'est envoyé au MiniMad que s'il change. Stop revient au début de la séquence (noir) et met en pause.",
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
@@ -451,7 +451,7 @@ fr:{
   connexion_minimad:"Connexion au MiniMad",nom_oeuvre:"Nom de l'œuvre",minimad_ip:"MiniMad (nom et adresse IP)",bt_ajout_minimad:"+ MiniMad",
   port_osc:"Port OSC du MiniMad",port_retour:"Port de retour",attente:"Attente au démarrage (s)",utilisateur_ssh:"Utilisateur SSH",
   retour_etat:"Retour d'état",aide_retour:"Comme le bouton SYNC de TouchOSC : le MiniMad renvoie ce qu'il joue.",rien_recu:"Rien reçu pour l'instant.",
-  bt_sync:"Demander l'état (SYNC)",pixlites:"PixLite surveillées",bt_ajout_pixlite:"+ PixLite",lecture:"Lecture",
+  bt_sync:"Demander l'état (SYNC)",pixlites:"Autres appareils surveillés",bt_ajout_pixlite:"+ Appareil",lecture:"Lecture",
   recharger:"Recharger la séquence à chaque boucle (si /replay seul ne suffit pas)",avance:"Avancé : messages OSC envoyés",aide_avance:"{index} et {valeur} sont remplacés.",
   affichage:"Affichage",theme:"Thème de cet appareil",theme_auto:"Automatique",theme_clair:"Clair (plein jour)",theme_sombre:"Sombre (nuit)",
   heure:"Heure",heure_pi:"Heure du Raspberry",heure_tel:"Heure de cet appareil",bt_heure:"Régler le Raspberry sur cette heure",
@@ -492,7 +492,7 @@ fr:{
 en:{
   demo_bandeau:"Demo: the MiniMad is simulated in your browser, nothing is sent.",
   nav_pages:"Pages",onglet_etat:"Status",onglet_planning:"Schedule",onglet_memoires:"Memories",onglet_boutons:"Buttons",onglet_reglages:"Settings",
-  connexion:"Connecting…",aide:"Help",plages:"Time slots",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
+  connexion:"Connecting…",aide:"Help",appareil:"Device",plages:"Time slots",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
   bt_reprendre:"Resume the schedule",commande:"Control",memoire:"Memory",volume:"Volume",
   aide_transport:"Play starts the memory with this mode, ahead of the schedule. Modes 0, 1 and 2: looping until Stop. Modes 3 and 4: once. The mode is sent to the MiniMad only if it changes. Stop goes back to the start of the sequence (black) and pauses.",
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
@@ -524,7 +524,7 @@ en:{
   connexion_minimad:"MiniMad connection",nom_oeuvre:"Artwork name",minimad_ip:"MiniMad (name and IP address)",bt_ajout_minimad:"+ MiniMad",
   port_osc:"MiniMad OSC port",port_retour:"Feedback port",attente:"Startup wait (s)",utilisateur_ssh:"SSH user",
   retour_etat:"Status feedback",aide_retour:"Like TouchOSC's SYNC button: the MiniMad sends back what it is playing.",rien_recu:"Nothing received yet.",
-  bt_sync:"Request status (SYNC)",pixlites:"Monitored PixLites",bt_ajout_pixlite:"+ PixLite",lecture:"Playback",
+  bt_sync:"Request status (SYNC)",pixlites:"Other monitored devices",bt_ajout_pixlite:"+ Device",lecture:"Playback",
   recharger:"Reload the sequence at each loop (if /replay alone is not enough)",avance:"Advanced: OSC messages sent",aide_avance:"{index} and {valeur} are replaced.",
   affichage:"Display",theme:"Theme on this device",theme_auto:"Automatic",theme_clair:"Light (daytime)",theme_sombre:"Dark (night)",
   heure:"Clock",heure_pi:"Raspberry time",heure_tel:"This device's time",bt_heure:"Set the Raspberry to this time",
@@ -873,7 +873,7 @@ $("#rgPortRetour").oninput=e=>{R.port_retour=+e.target.value;modifie();};
 $("#rgSsh").oninput=e=>{R.ssh_minimad=e.target.value;modifie();};
 $("#rgCommandes").oninput=()=>$("#barreEnr").classList.add("visible");
 $("#btAjoutMinimad").onclick=()=>{R.minimads.push({nom:"MiniMad "+(R.minimads.length+1),ip:"192.168.0.201"});listeAppareils("minimads","#listeMinimads");modifie();};
-$("#btAjoutPixlite").onclick=()=>{R.pixlites.push({nom:"PixLite "+(R.pixlites.length+1),ip:"192.168.0.52"});listeAppareils("pixlites","#listePixlites");modifie();};
+$("#btAjoutPixlite").onclick=()=>{R.pixlites.push({nom:t("appareil")+" "+(R.pixlites.length+1),ip:""});listeAppareils("pixlites","#listePixlites");modifie();};
 $("#btRebootMinimad").onclick=async()=>{if(await demander(t("reboot_q")))ordre({action:"redemarrer_minimad"},t("reboot_ok"));};
 $("#btEteindre").onclick=async()=>{if(await demander(t("eteindre_q")))ordre({action:"eteindre"},t("eteindre_ok"));};
 $("#btMaj").onclick=async()=>{const f=$("#fichierMaj").files[0];if(!f)return toast(t("choisis_zip"),true);
