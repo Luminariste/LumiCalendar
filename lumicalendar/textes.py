@@ -9,6 +9,8 @@ TEXTES = {
                           "Raspberry starting: waiting {s} s for the MiniMad to be ready."),
     "demarre": ("Moteur LumiCalendar {v} démarré.", "LumiCalendar engine {v} started."),
     "demarre_sim": ("Moteur LumiCalendar {v} démarré (simulation).", "LumiCalendar engine {v} started (simulation)."),
+    "reprise_coupure": ("Raspberry redémarré, MiniMad resté allumé : « {nom} » continue sans être coupée.",
+                        "Raspberry restarted, MiniMad stayed on: “{nom}” keeps playing uncut."),
     "etat_repris": ("État précédent repris : la boucle en cours n'est pas coupée.",
                     "Previous state resumed: the current loop is not cut."),
     "osc_impossible": ("Envoi OSC impossible vers {ip} : {err}", "Cannot send OSC to {ip}: {err}"),

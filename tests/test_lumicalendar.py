@@ -266,6 +266,36 @@ class TestMoteur(unittest.TestCase):
         self.assertEqual([a for a, _ in self.recus()].count("/replay"), 1)
         self.assertGreaterEqual(self.m.evenements[-1]["texte"].count("Courte 60"), 1)
 
+    def reprise(self, uptime_minimad):
+        t = time.time()
+        commun.ecrire_json_sur(commun.FICHIER_REPRISE, {
+            "boucle": {"memoire": "a", "sequence": 1, "nom": "Courte 60", "debut": t - 60, "fin": t + 1.5,
+                       "pause": 0, "origine": "manuel"},
+            "manuel": {"memoire": "a", "lance": True, "mode_lance": 3}, "sequence_chargee": 1})
+        self.m.appliquer_mode(3)
+        self.recus()
+        self.m.uptime_minimad = lambda: uptime_minimad
+        self.m.arret_initial_fait = False
+        self.m.preparer_reprise_apres_coupure()
+        for _ in range(40):
+            if not self.m.verif_reprise_jusqua:
+                break
+            time.sleep(0.05)
+
+    def test_raspberry_seul_redemarre_ne_coupe_pas(self):
+        self.reprise(uptime_minimad=3600)  # MiniMad allumé depuis 1 h : il joue encore la boucle
+        self.tourner(0.5)
+        self.assertEqual(self.recus(), [])  # ni Stop ni relance
+        self.assertEqual(self.m.boucle["nom"], "Courte 60")
+        self.tourner(1.5)  # fin de l'unique boucle (mode 3) : Stop au noir
+        self.assertEqual([a for a, _ in self.recus()], ["/replay", "/pause"])
+
+    def test_coupure_generale_stop(self):
+        self.reprise(uptime_minimad=20)  # le MiniMad vient de redémarrer aussi
+        self.tourner(0.3)
+        self.assertEqual([a for a, _ in self.recus()], ["/replay", "/pause"])
+        self.assertIsNone(self.m.boucle)
+
 
 if __name__ == "__main__":
     unittest.main()

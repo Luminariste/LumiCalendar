@@ -13,6 +13,8 @@ PORT_COMMANDES = int(os.environ.get("LUMI_PORT_COMMANDES", "9100"))
 
 FICHIER_REGLAGES = os.path.join(DOSSIER_DONNEES, "reglages.json")
 FICHIER_NIVEAUX = os.path.join(DOSSIER_DONNEES, "niveaux.json")
+# Boucle en cours, gardée sur la carte SD pour ne pas la couper si le Raspberry seul redémarre.
+FICHIER_REPRISE = os.path.join(DOSSIER_DONNEES, "reprise.json")
 DOSSIER_MAJ = os.path.join(DOSSIER_DONNEES, "maj")
 FICHIER_ETAT = os.path.join(DOSSIER_RUN, "etat.json")
 

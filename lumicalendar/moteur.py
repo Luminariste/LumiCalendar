@@ -83,7 +83,11 @@ class Moteur:
             self.noter("attente_demarrage", s=int(reste))
         self.noter("demarre_sim" if simulation else "demarre", v=VERSION)
         self.arret_initial_fait = False
+        self.signature_reprise = None
+        self.verif_reprise_jusqua = 0.0
         self.reprendre_etat_precedent()
+        if not self.arret_initial_fait and not simulation:
+            self.preparer_reprise_apres_coupure()
 
     def reprendre_etat_precedent(self):
         """Après un redémarrage du moteur seul (mise à jour, plantage), ne pas couper la boucle en cours."""
@@ -103,6 +107,79 @@ class Moteur:
             self.boucle = boucle
         self.arret_initial_fait = True
         self.noter("etat_repris")
+
+    # -- Raspberry seul redémarré (débranché, plantage) pendant que le MiniMad joue ---------------
+    def donnees_reprise(self):
+        return {"boucle": self.boucle, "manuel": self.manuel, "plage_en_cours": self.plage_en_cours,
+                "pause_depuis": self.pause_depuis, "suspendu_jusqua": self.suspendu_jusqua,
+                "sequence_chargee": self.sequence_chargee}
+
+    def sauver_reprise(self):
+        """Écrit la boucle en cours sur la carte SD, seulement quand elle change (une fois par boucle)."""
+        donnees = self.donnees_reprise()
+        signature = json.dumps(donnees, sort_keys=True, default=str)
+        if signature == self.signature_reprise or self.simulation:
+            return
+        self.signature_reprise = signature
+        try:
+            commun.ecrire_json_sur(commun.FICHIER_REPRISE, dict(donnees, horodatage=time.time()))
+        except OSError as erreur:
+            journal.warning("Reprise non écrite : %s", erreur)
+
+    def preparer_reprise_apres_coupure(self):
+        ancien = commun.lire_json(commun.FICHIER_REPRISE)
+        if not ancien or not ancien.get("boucle") or ancien.get("pause_depuis"):
+            return
+        # Le Stop de démarrage attend le résultat (au plus 45 s).
+        self.verif_reprise_jusqua = time.time() + 45
+        threading.Thread(target=self.reprendre_apres_coupure, args=(ancien,), daemon=True).start()
+
+    def uptime_minimad(self):
+        m = self.reglages["minimads"][0]
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4",
+                            "-o", "StrictHostKeyChecking=accept-new",
+                            f"{self.reglages['ssh_minimad']}@{m['ip']}", "cat", "/proc/uptime"],
+                           capture_output=True, text=True, timeout=10)
+        return float(r.stdout.split()[0]) if r.returncode == 0 and r.stdout.strip() else None
+
+    def reprendre_apres_coupure(self, ancien):
+        """Si le MiniMad n'a pas redémarré, il joue encore la boucle notée : on la laisse finir et on
+        reprend le compte. S'il a redémarré (coupure générale) ou s'il ne répond pas : Stop habituel."""
+        uptime = None
+        try:
+            while uptime is None and time.time() < self.verif_reprise_jusqua - 10:
+                try:
+                    uptime = self.uptime_minimad()
+                except (OSError, subprocess.SubprocessError, ValueError):
+                    uptime = None
+                if uptime is None:
+                    time.sleep(3)
+            with self.verrou:
+                b = dict(ancien["boucle"])
+                t = time.time()
+                if uptime is None or uptime < t - b["debut"] + 5 or self.arret_initial_fait:
+                    return
+                mode = self.mode_actuel()
+                if mode and mode["seul"] and not b.get("pause"):
+                    # Le MiniMad enchaîne seul : on retrouve la boucle qu'il joue maintenant.
+                    longueur = b["fin"] - b["debut"]
+                    if longueur > 0 and t >= b["fin"]:
+                        k = int((t - b["debut"]) // longueur)
+                        b["debut"] += k * longueur
+                        b["fin"] += k * longueur
+                elif t >= b["fin"]:
+                    return  # boucle finie pendant la coupure : le MiniMad est au noir, Stop sans risque
+                self.boucle = b
+                self.manuel = ancien.get("manuel")
+                self.plage_en_cours = ancien.get("plage_en_cours")
+                self.suspendu_jusqua = ancien.get("suspendu_jusqua")
+                self.sequence_chargee = ancien.get("sequence_chargee")
+                self.stoppe = False
+                self.arret_initial_fait = True
+                self.pret_a = min(self.pret_a, t)
+                self.noter("reprise_coupure", nom=b.get("nom"))
+        finally:
+            self.verif_reprise_jusqua = 0.0
 
     # -- utilitaires ------------------------------------------------------
     def _mtime(self):
@@ -226,6 +303,8 @@ class Moteur:
             if t < self.pret_a:
                 return
             fenetre = planning.fenetre_active(self.reglages, maintenant)
+            if not self.arret_initial_fait and t < self.verif_reprise_jusqua:
+                return  # on demande encore au MiniMad s'il a redémarré
             if not self.arret_initial_fait:
                 self.arret_initial_fait = True
                 if not self.manuel and not self.boucle:
@@ -536,6 +615,9 @@ class Moteur:
             }
 
     def ecrire_etat(self):
+        with self.verrou:
+            if self.arret_initial_fait:  # avant, la boucle notée attend encore la vérification
+                self.sauver_reprise()
         try:
             commun.ecrire_json_sur(commun.FICHIER_ETAT, self.etat())
         except OSError as erreur:
