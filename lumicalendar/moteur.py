@@ -71,6 +71,7 @@ class Moteur:
         self.manuel = None           # bouton Play : mémoire jouée en continu jusqu'au Stop
         self.suspendu_jusqua = None  # Stop pendant une plage : la plage ne reprend pas avant sa fin
         self.plage_en_cours = None   # cle (début), boucles, jouees, terminee
+        self.lancer_tout_de_suite = False  # « Reprendre maintenant » : la grille est avancée, la plage finit plus tôt
         self.sequence_chargee = None
         self.stoppe = False          # le MiniMad attend en pause au début de la séquence (noir)
         self.appareils = {}
@@ -340,6 +341,7 @@ class Moteur:
             pc = self.plage_en_cours
             if fenetre:
                 return self.suivre_plage(fenetre, t)
+            self.lancer_tout_de_suite = False
             if pc:
                 self.plage_en_cours = None
                 if not pc["terminee"]:
@@ -382,6 +384,11 @@ class Moteur:
                 return self.noter("fin_plage_stop", nom=p.get("nom"))
             return self.arreter("stop_fin_plage", nom=p.get("nom"))
         depart = pc["origine"] + n * cycle
+        if self.lancer_tout_de_suite:
+            self.lancer_tout_de_suite = False
+            if t < depart:  # la grille avance : même nombre de boucles, fin plus tôt
+                pc["origine"] -= depart - t
+                depart = t
         if t < depart:
             if pc.get("attente") != n:
                 pc["attente"] = n
@@ -450,7 +457,8 @@ class Moteur:
                     self.arreter("stop_interface")
             elif action == "reprendre":
                 self.suspendu_jusqua = None
-                self.noter("planning_repris")
+                self.lancer_tout_de_suite = bool(o.get("maintenant"))
+                self.noter("planning_repris_maintenant" if self.lancer_tout_de_suite else "planning_repris")
             elif action == "volume":
                 valeur = max(0.0, min(1.0, float(o.get("valeur", 0))))
                 self.envoyer("volume", valeur=valeur)

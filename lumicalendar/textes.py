@@ -42,6 +42,8 @@ TEXTES = {
     "memoire_inconnue": ("Ordre ignoré : mémoire inconnue.", "Order ignored: unknown memory."),
     "pause": ("Pause.", "Pause."),
     "planning_repris": ("Planning repris.", "Schedule resumed."),
+    "planning_repris_maintenant": ("Planning repris tout de suite : la plage finira plus tôt.",
+                                   "Schedule resumed right away: the slot will end earlier."),
     "sync": ("Demande d'état envoyée au MiniMad (SYNC).", "Status request sent to the MiniMad (SYNC)."),
     "ordre_inconnu": ("Ordre inconnu ignoré : {a}.", "Unknown order ignored: {a}."),
     "ordre_refuse": ("Ordre refusé : {err}", "Order refused: {err}"),

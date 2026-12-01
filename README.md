@@ -111,7 +111,9 @@ Le MiniMad garde le dernier mode reçu : chaque plage dit son mode, et LumiCalen
 
 Les boucles d'une plage partent toujours sur une grille fixe : début + n × (durée + pause). Exemple : début 20:30, boucle de 6 min, pas de pause → 20:30, 20:36, 20:42…
 
-- **Reprendre le planning** (après un Stop) ne lance rien tout de suite : le MiniMad reste en Stop (noir, au début de la séquence) jusqu'à la prochaine heure de la grille, puis repart au début de la séquence. La fin prévue ne bouge pas.
+- Après un Stop pendant une plage, deux choix :
+  - **Reprendre à l'heure prévue** : le MiniMad reste en Stop (noir) jusqu'à la prochaine heure de la grille. La fin prévue ne bouge pas.
+  - **Lancer maintenant** : la boucle part tout de suite et la grille avance d'autant. Même nombre de boucles, donc la plage finit plus tôt. Ce bouton apparaît aussi pendant une attente de boucle.
 - Même règle après une coupure de courant générale ou un redémarrage du MiniMad : Stop d'abord (l'état du MiniMad est inconnu), puis départ à la prochaine heure prévue.
 - **Raspberry seul redémarré** (débranché, plantage) pendant que le MiniMad joue : le Raspberry note chaque boucle sur sa carte SD et, au redémarrage, demande au MiniMad depuis quand il est allumé (par SSH, clé `lumi cle-minimad`). S'il n'a pas redémarré, la boucle continue sans être coupée et le planning reprend son compte. Sinon, ou si le MiniMad ne répond pas en 35 s : Stop comme ci-dessus.
 - **Play** lance tout de suite (commande manuelle).

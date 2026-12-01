@@ -61,7 +61,11 @@ h3{font-size:16px;margin:16px 0 6px}
 .compte b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
 .compte span{font-size:12px;color:var(--doux)}
 .boutons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-button.b{appearance:none;border:1px solid var(--bord);background:var(--carte2);color:var(--texte);border-radius:12px;padding:12px 14px;font:600 16px var(--police);min-height:48px;flex:1 1 auto;cursor:pointer}
+.cadre-memoires{border:2px solid var(--accent)}.cadre-memoires h2{color:var(--accent)}
+.cadre-sequences{border:2px solid var(--bleu)}.cadre-sequences h2{color:var(--bleu)}
+.choix .b{flex:1 1 200px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
+.choix .b small{font-weight:400;color:var(--doux);font-size:13px}
+button.b,a.b{appearance:none;text-decoration:none;box-sizing:border-box;align-items:center;justify-content:center;border:1px solid var(--bord);background:var(--carte2);color:var(--texte);border-radius:12px;padding:12px 14px;font:600 16px var(--police);min-height:48px;flex:1 1 auto;cursor:pointer}
 button.b:active{transform:scale(.98)}
 button.b:focus-visible,nav.onglets button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
 button.principal{background:var(--accent);border-color:var(--accent);color:var(--accent-texte)}
@@ -202,7 +206,10 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
           <div><b id="cRestantes">–</b><span data-t="compte_restantes"></span></div>
           <div><b id="cFin">–</b><span data-t="compte_fin"></span></div>
         </div>
-        <div class="boutons" id="blocReprendre" hidden><button class="b" id="btReprendre" data-t="bt_reprendre"></button></div>
+        <div class="boutons choix" id="blocReprendre" hidden>
+          <button class="b" id="btReprendre"><span data-t="bt_reprendre_heure"></span><small data-t="bt_reprendre_heure_d"></small></button>
+          <button class="b" id="btReprendreMaintenant"><span data-t="bt_reprendre_maintenant"></span><small data-t="bt_reprendre_maintenant_d"></small></button>
+        </div>
       </div>
       <div class="carte">
         <h2 data-t="commande" data-aide="aide_transport"></h2>
@@ -219,11 +226,11 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <div class="niveau" id="cVolumeTexte">–</div>
         <div class="doux" id="volInfo" style="text-align:center" hidden></div>
         <input type="range" id="cVolume" min="0" max="100" step="1" data-ta="volume">
-        <div class="boutons" style="margin-top:0">
+        <div class="boutons" style="margin-top:0;justify-content:center">
           <button class="b petit" data-pas="-5">−5</button><button class="b petit" data-pas="-1">−1</button>
           <button class="b petit" data-pas="1">+1</button><button class="b petit" data-pas="5">+5</button>
-          <button class="b" id="btEnrVol" data-t="bt_garder_volume"></button>
         </div>
+        <div class="boutons" style="justify-content:center"><button class="b" id="btEnrVol" data-t="bt_garder_volume"></button></div>
       </div>
     </div>
     <div class="colonne">
@@ -248,12 +255,12 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 <!-- MÉMOIRES -->
 <section id="memoires">
   <div class="grille reglages">
-    <div class="carte">
+    <div class="carte cadre-memoires">
       <h2 data-t="memoires" data-aide="intro_memoires"></h2>
       <div id="listeMemoires" style="display:grid;gap:10px"></div>
       <div class="boutons"><button class="b" id="btAjoutMem" data-t="bt_ajout_memoire"></button></div>
     </div>
-    <div class="carte">
+    <div class="carte cadre-sequences">
       <h2 data-t="sequences_madmapper" data-aide="intro_sequences"></h2>
       <div id="listeSequences" style="display:grid;gap:10px"></div>
       <div class="boutons"><button class="b" id="btAjoutSeq" data-t="bt_ajout_sequence"></button></div>
@@ -328,9 +335,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <button class="b petit" id="btAjoutPixlite" data-t="bt_ajout_pixlite"></button>
       </div>
       <div class="carte">
-        <h2 data-t="lecture"></h2>
-        <label class="case" style="margin-top:0"><input type="checkbox" id="rgCharger"> <span data-t="recharger"></span></label>
-        <details><summary class="doux" style="margin-top:12px;cursor:pointer" data-t="avance"></summary>
+        <details><summary class="doux" style="cursor:pointer" data-t="avance"></summary>
           <label for="rgCommandes" data-t="aide_avance"></label>
           <textarea id="rgCommandes" rows="12" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:13px"></textarea>
         </details>
@@ -481,6 +486,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     continue_manuel: ["Play : la lecture continue jusqu'au Stop.", "Play: playback continues until Stop."],
     pause: ["Pause.", "Pause."],
     planning_repris: ["Planning repris.", "Schedule resumed."],
+    planning_repris_maintenant: ["Planning repris tout de suite : la plage finira plus tôt.", "Schedule resumed right away: the slot will end earlier."],
     sync: ["Demande d'état envoyée au MiniMad (SYNC).", "Status request sent to the MiniMad (SYNC)."],
     bouton: ["Bouton MiniMad : {noms}.", "MiniMad button: {noms}."],
     bouton_long: ["Bouton MiniMad : {noms} (long).", "MiniMad button: {noms} (long)."],
@@ -498,6 +504,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
   const noter = (cle, p, alerte) => { evenements.push({ t: iso(new Date()), texte: tx(cle, p), alerte: !!alerte }); if (evenements.length > 60) evenements.shift(); };
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
   let boucle = null, pauseDepuis = null, manuel = null, suspendu = null, plageEnCours = null, chargee = null, stoppe = false;
+  let toutDeSuite = false;
   const niveaux = { mode_lecture: 3, volume: 1 };
   let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
@@ -585,7 +592,8 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
       let n = cycle > 0 ? Math.floor(ecoule / cycle) : 0;
       if (ecoule - n * cycle > TOLERANCE) n += 1;
       if (n >= pc.boucles) { pc.terminee = true; pc.attente = null; return stoppe ? noter("fin_plage_stop", { nom: p.nom }) : arreter("stop_fin_plage", { nom: p.nom }); }
-      const depart = pc.origine + n * cycle;
+      let depart = pc.origine + n * cycle;
+      if (toutDeSuite) { toutDeSuite = false; if (ts < depart) { pc.origine -= depart - ts; depart = ts; } }
       if (ts < depart) {
         if (pc.attente !== n) {
           pc.attente = n;
@@ -609,7 +617,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.4.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.4.3 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
@@ -640,7 +648,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
       }
       case "pause": if (boucle && !pauseDepuis) { osc("/pause"); pauseDepuis = ts; noter("pause"); } break;
       case "stop": { const f = fenetreActive(t); manuel = null; if (f) { suspendu = f.fin.getTime() / 1000; arreter("stop_suspendu", { h: hm(f.fin) }); } else arreter("stop_interface"); break; }
-      case "reprendre": suspendu = null; noter("planning_repris"); break;
+      case "reprendre": suspendu = null; toutDeSuite = !!o.maintenant; noter(toutDeSuite ? "planning_repris_maintenant" : "planning_repris"); break;
       case "volume": osc("/master_audio_level", o.valeur); niveaux.volume = o.valeur; noter("volume_manuel", { pct: Math.round(o.valeur * 100) }); break;
       case "boutons": {
         const noms = BOUTONS[R.langue] || BOUTONS.fr;
@@ -709,7 +717,8 @@ fr:{
   demo_bandeau:"Démonstration : MiniMad simulé dans ton navigateur, rien n'est envoyé.",
   nav_pages:"Pages",onglet_etat:"État",onglet_planning:"Planning",onglet_memoires:"Mémoires",onglet_boutons:"Boutons",onglet_reglages:"Réglages",
   connexion:"Connexion…",aide:"Aide",lien_zip:"1. Télécharger le .zip (en 4G)",appareil:"Appareil",plages:"Plages",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
-  bt_reprendre:"Reprendre le planning",commande:"Commande",memoire:"Mémoire",volume:"Volume",
+  bt_reprendre:"Reprendre le planning",bt_reprendre_heure:"Reprendre à l'heure prévue",bt_reprendre_heure_d:"Finit à l'heure, peut attendre la prochaine boucle",
+  bt_reprendre_maintenant:"Lancer maintenant",bt_reprendre_maintenant_d:"Part tout de suite, finit plus tôt",commande:"Commande",memoire:"Mémoire",volume:"Volume",
   aide_transport:"Play lance la mémoire avec ce mode, avant le planning. Modes 0, 1 et 2 : en boucle jusqu'au Stop. Modes 3 et 4 : une seule fois. Le mode n'est envoyé au MiniMad que s'il change. Stop revient au début de la séquence (noir) et met en pause.",
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
   bt_garder_volume:"Garder ce volume dans la mémoire",
@@ -758,7 +767,7 @@ fr:{
   moteur_arrete:"Moteur arrêté",moteur_arrete_d:"Il redémarre normalement seul en quelques secondes. Sinon : sudo systemctl restart lumi-moteur",
   m_attente:"Démarrage",m_pause:"En pause",m_manuel:"Play",m_suspendu:"Stop",m_planning:"En lecture",m_repos:"Au repos",
   d_attente:"Le MiniMad démarre, lecture dans {s} s.",d_pause:"Play pour reprendre là où la lecture s'est arrêtée.",d_manuel:"« {nom} » en boucle jusqu'au Stop.",d_manuel_1:"« {nom} » jouée une fois, puis Stop.",
-  d_suspendu:"Plage suspendue jusqu'à {h}. « Reprendre le planning » repart à la prochaine boucle prévue ; Play lance tout de suite.",m_attente_boucle:"En attente",d_attente_boucle:"Boucle {n} sur {total} à {h} (dans {d}), à l'heure prévue par le planning. Le MiniMad attend sur le noir.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
+  d_suspendu:"Plage suspendue jusqu'à {h}.",m_attente_boucle:"En attente",d_attente_boucle:"Boucle {n} sur {total} à {h} (dans {d}), à l'heure prévue par le planning. Le MiniMad attend sur le noir.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
   fin_boucle_dans:"« {nom} » · fin de boucle dans {d}",
   prochain_detail:"jusqu'à {fin} · {n} boucles · {nom}",aucune_plage_14:"Aucune plage dans les 14 prochains jours.",verif:"Vérification en cours…",
   aujourdhui:"Aujourd'hui",demain:"Demain",a_heure:"{jour} à {h}",
@@ -783,7 +792,8 @@ en:{
   demo_bandeau:"Demo: the MiniMad is simulated in your browser, nothing is sent.",
   nav_pages:"Pages",onglet_etat:"Status",onglet_planning:"Schedule",onglet_memoires:"Memories",onglet_boutons:"Buttons",onglet_reglages:"Settings",
   connexion:"Connecting…",aide:"Help",lien_zip:"1. Download the .zip (on 4G)",appareil:"Device",plages:"Time slots",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
-  bt_reprendre:"Resume the schedule",commande:"Control",memoire:"Memory",volume:"Volume",
+  bt_reprendre:"Resume the schedule",bt_reprendre_heure:"Resume at the planned time",bt_reprendre_heure_d:"Ends on time, may wait for the next loop",
+  bt_reprendre_maintenant:"Start now",bt_reprendre_maintenant_d:"Starts right away, ends earlier",commande:"Control",memoire:"Memory",volume:"Volume",
   aide_transport:"Play starts the memory with this mode, ahead of the schedule. Modes 0, 1 and 2: looping until Stop. Modes 3 and 4: once. The mode is sent to the MiniMad only if it changes. Stop goes back to the start of the sequence (black) and pauses.",
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
   bt_garder_volume:"Keep this volume in the memory",
@@ -831,7 +841,7 @@ en:{
   moteur_arrete:"Engine stopped",moteur_arrete_d:"It normally restarts on its own within seconds. Otherwise: sudo systemctl restart lumi-moteur",
   m_attente:"Starting",m_pause:"Paused",m_manuel:"Play",m_suspendu:"Stop",m_planning:"Playing",m_repos:"Idle",
   d_attente:"The MiniMad is starting, playback in {s} s.",d_pause:"Play to resume where playback stopped.",d_manuel:"“{nom}” looping until Stop.",d_manuel_1:"“{nom}” played once, then Stop.",
-  d_suspendu:"Slot suspended until {h}. “Resume the schedule” restarts at the next scheduled loop; Play starts right away.",m_attente_boucle:"Waiting",d_attente_boucle:"Loop {n} of {total} at {h} (in {d}), at the time set by the schedule. The MiniMad waits on black.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
+  d_suspendu:"Slot suspended until {h}.",m_attente_boucle:"Waiting",d_attente_boucle:"Loop {n} of {total} at {h} (in {d}), at the time set by the schedule. The MiniMad waits on black.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
   fin_boucle_dans:"“{nom}” · loop ends in {d}",
   prochain_detail:"until {fin} · {n} loops · {nom}",aucune_plage_14:"No time slot in the next 14 days.",verif:"Checking…",
   aujourdhui:"Today",demain:"Tomorrow",a_heure:"{jour} at {h}",
@@ -965,7 +975,8 @@ function afficherEtat(){
   else if(E.fenetre)detail=t("d_plage",{nom:E.fenetre.nom||"",memoire:E.fenetre.nom_memoire||memNom(E.fenetre.memoire)});
   else if(E.stoppe)detail=t("d_stoppe");
   $("#detailMode").textContent=detail;
-  $("#blocReprendre").hidden=E.mode!=="suspendu";
+  $("#blocReprendre").hidden=E.mode!=="suspendu"&&E.mode!=="attente_boucle";
+  $("#btReprendre").hidden=E.mode!=="suspendu";
   const b=E.boucle;
   if(b&&(b.en_cours||E.mode==="pause")){
     const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E._recu));
@@ -992,6 +1003,7 @@ function afficherEtat(){
 }
 $("#btSync").onclick=()=>ordre({action:"etat_minimad"},t("demande_envoyee"));
 $("#btReprendre").onclick=()=>ordre({action:"reprendre"},t("planning_repris"));
+$("#btReprendreMaintenant").onclick=()=>ordre({action:"reprendre",maintenant:true},t("planning_repris"));
 let modeChoisi=false;
 $("#cMode").addEventListener("change",()=>{modeChoisi=true;});
 $("#btPlay").onclick=()=>{volApercu=null;modeChoisi=true;ordre({action:"play",memoire:$("#cMemoire").value,mode:+$("#cMode").value},"Play");};
@@ -1153,14 +1165,14 @@ function listeAppareils(cle,conteneur){
 }
 function afficherReglages(){
   $("#rgNom").value=R.nom_installation||"";listeAppareils("minimads","#listeMinimads");listeAppareils("pixlites","#listePixlites");
-  $("#rgAttente").value=R.attente_demarrage_minimad;$("#rgCharger").checked=R.charger_a_chaque_boucle;
+  $("#rgAttente").value=R.attente_demarrage_minimad;
   $("#rgCommandes").value=JSON.stringify(R.commandes,null,1);$("#rgPort").value=R.port_osc;$("#rgPortRetour").value=R.port_retour??9000;$("#rgSsh").value=R.ssh_minimad;
   $("#rgLangue").value=LANGUE;
 }
 function lireReglages(){try{R.commandes=JSON.parse($("#rgCommandes").value);}catch(e){toast(t("json_invalide"),true);return false;}return true;}
 $("#rgNom").oninput=e=>{R.nom_installation=e.target.value;modifie();};
 $("#rgAttente").oninput=e=>{R.attente_demarrage_minimad=+e.target.value;modifie();};
-$("#rgCharger").onchange=e=>{R.charger_a_chaque_boucle=e.target.checked;modifie();};
+
 $("#rgPort").oninput=e=>{R.port_osc=+e.target.value;modifie();};
 $("#rgPortRetour").oninput=e=>{R.port_retour=+e.target.value;modifie();};
 $("#rgSsh").oninput=e=>{R.ssh_minimad=e.target.value;modifie();};

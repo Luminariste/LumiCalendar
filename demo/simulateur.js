@@ -64,6 +64,7 @@
     continue_manuel: ["Play : la lecture continue jusqu'au Stop.", "Play: playback continues until Stop."],
     pause: ["Pause.", "Pause."],
     planning_repris: ["Planning repris.", "Schedule resumed."],
+    planning_repris_maintenant: ["Planning repris tout de suite : la plage finira plus tôt.", "Schedule resumed right away: the slot will end earlier."],
     sync: ["Demande d'état envoyée au MiniMad (SYNC).", "Status request sent to the MiniMad (SYNC)."],
     bouton: ["Bouton MiniMad : {noms}.", "MiniMad button: {noms}."],
     bouton_long: ["Bouton MiniMad : {noms} (long).", "MiniMad button: {noms} (long)."],
@@ -81,6 +82,7 @@
   const noter = (cle, p, alerte) => { evenements.push({ t: iso(new Date()), texte: tx(cle, p), alerte: !!alerte }); if (evenements.length > 60) evenements.shift(); };
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
   let boucle = null, pauseDepuis = null, manuel = null, suspendu = null, plageEnCours = null, chargee = null, stoppe = false;
+  let toutDeSuite = false;
   const niveaux = { mode_lecture: 3, volume: 1 };
   let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
@@ -168,7 +170,8 @@
       let n = cycle > 0 ? Math.floor(ecoule / cycle) : 0;
       if (ecoule - n * cycle > TOLERANCE) n += 1;
       if (n >= pc.boucles) { pc.terminee = true; pc.attente = null; return stoppe ? noter("fin_plage_stop", { nom: p.nom }) : arreter("stop_fin_plage", { nom: p.nom }); }
-      const depart = pc.origine + n * cycle;
+      let depart = pc.origine + n * cycle;
+      if (toutDeSuite) { toutDeSuite = false; if (ts < depart) { pc.origine -= depart - ts; depart = ts; } }
       if (ts < depart) {
         if (pc.attente !== n) {
           pc.attente = n;
@@ -192,7 +195,7 @@
     const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.4.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.4.3 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
@@ -223,7 +226,7 @@
       }
       case "pause": if (boucle && !pauseDepuis) { osc("/pause"); pauseDepuis = ts; noter("pause"); } break;
       case "stop": { const f = fenetreActive(t); manuel = null; if (f) { suspendu = f.fin.getTime() / 1000; arreter("stop_suspendu", { h: hm(f.fin) }); } else arreter("stop_interface"); break; }
-      case "reprendre": suspendu = null; noter("planning_repris"); break;
+      case "reprendre": suspendu = null; toutDeSuite = !!o.maintenant; noter(toutDeSuite ? "planning_repris_maintenant" : "planning_repris"); break;
       case "volume": osc("/master_audio_level", o.valeur); niveaux.volume = o.valeur; noter("volume_manuel", { pct: Math.round(o.valeur * 100) }); break;
       case "boutons": {
         const noms = BOUTONS[R.langue] || BOUTONS.fr;

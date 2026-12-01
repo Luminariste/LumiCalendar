@@ -329,5 +329,24 @@ class TestMoteur(unittest.TestCase):
         self.assertGreater(self.m.boucle["numero"], numero)
 
 
+    def test_reprendre_maintenant_avance_la_grille(self):
+        r = commun.lire_reglages()
+        r["sequences"].append({"index": 3, "nom": "Trois", "duree": 3})
+        r["memoires"].append({"id": "d", "nom": "Trois", "sequence": 3, "volume": 0.6})
+        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
+        self.ecrire_plage(boucles=1000, memoire="d")
+        self.m.TOLERANCE = 0.2
+        self.tourner(0.3)
+        self.m.ordre({"action": "stop"})
+        self.tourner(0.3)
+        origine = self.m.plage_en_cours["origine"]
+        self.recus()
+        self.m.ordre({"action": "reprendre", "maintenant": True})
+        self.tourner(0.3)
+        self.assertIn("/replay", [a for a, _ in self.recus()])  # part tout de suite
+        self.assertLess(self.m.plage_en_cours["origine"], origine)  # grille avancée : la plage finira plus tôt
+        self.assertFalse(self.m.lancer_tout_de_suite)
+
+
 if __name__ == "__main__":
     unittest.main()
