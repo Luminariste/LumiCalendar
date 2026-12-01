@@ -610,6 +610,13 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     if (plageEnCours) { const pc = plageEnCours; plageEnCours = null; if (!pc.terminee) arreter("stop_fin"); }
   }
 
+  function prochainDepart(f, ts) {
+    const p = f.plage, pc = plageEnCours && plageEnCours.cle === iso(f.debut) ? plageEnCours : null;
+    const origine = pc ? pc.origine : f.debut.getTime() / 1000, cycle = dureeBoucle(p.memoire, p.mode_lecture) + (p.pause || 0);
+    if (cycle <= 0) return null;
+    const ecoule = ts - origine; let n = Math.floor(ecoule / cycle); if (ecoule - n * cycle > TOLERANCE) n += 1;
+    return n >= p.boucles ? null : { n: n + 1, total: p.boucles, depart: origine + n * cycle };
+  }
   function etat() {
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
     const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
@@ -617,11 +624,11 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.4.3 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.4.4 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
-      fenetre: plage(f), prochaine: plage(p),
+      fenetre: plage(f), prochaine: plage(p), reprise_prevue: (f && modeEtat === "suspendu") ? prochainDepart(f, ts) : null,
       appareils: [...R.minimads.map(a => ({ ...a, genre: "MiniMad", joignable: true })), ...R.pixlites.map(a => ({ ...a, genre: "PixLite", joignable: true }))],
       systeme: { temperature: 41.2, alimentation: "0x0", uptime: 86400 }, niveaux: { volume: niveaux.volume ?? null, mode_lecture: niveaux.mode_lecture ?? null },
       evenements: evenements.slice(-40),
@@ -717,7 +724,7 @@ fr:{
   demo_bandeau:"Démonstration : MiniMad simulé dans ton navigateur, rien n'est envoyé.",
   nav_pages:"Pages",onglet_etat:"État",onglet_planning:"Planning",onglet_memoires:"Mémoires",onglet_boutons:"Boutons",onglet_reglages:"Réglages",
   connexion:"Connexion…",aide:"Aide",lien_zip:"1. Télécharger le .zip (en 4G)",appareil:"Appareil",plages:"Plages",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
-  bt_reprendre:"Reprendre le planning",bt_reprendre_heure:"Reprendre à l'heure prévue",bt_reprendre_heure_d:"Finit à l'heure, peut attendre la prochaine boucle",
+  bt_reprendre:"Reprendre le planning",bt_reprendre_heure:"Reprendre à l'heure prévue",bt_reprendre_heure_d:"Finit à l'heure, peut attendre la prochaine boucle",bt_reprendre_heure_dans:"Boucle {n}/{total} à {h}, dans {d}. Finit à l'heure.",
   bt_reprendre_maintenant:"Lancer maintenant",bt_reprendre_maintenant_d:"Part tout de suite, finit plus tôt",commande:"Commande",memoire:"Mémoire",volume:"Volume",
   aide_transport:"Play lance la mémoire avec ce mode, avant le planning. Modes 0, 1 et 2 : en boucle jusqu'au Stop. Modes 3 et 4 : une seule fois. Le mode n'est envoyé au MiniMad que s'il change. Stop revient au début de la séquence (noir) et met en pause.",
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
@@ -792,7 +799,7 @@ en:{
   demo_bandeau:"Demo: the MiniMad is simulated in your browser, nothing is sent.",
   nav_pages:"Pages",onglet_etat:"Status",onglet_planning:"Schedule",onglet_memoires:"Memories",onglet_boutons:"Buttons",onglet_reglages:"Settings",
   connexion:"Connecting…",aide:"Help",lien_zip:"1. Download the .zip (on 4G)",appareil:"Device",plages:"Time slots",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
-  bt_reprendre:"Resume the schedule",bt_reprendre_heure:"Resume at the planned time",bt_reprendre_heure_d:"Ends on time, may wait for the next loop",
+  bt_reprendre:"Resume the schedule",bt_reprendre_heure:"Resume at the planned time",bt_reprendre_heure_d:"Ends on time, may wait for the next loop",bt_reprendre_heure_dans:"Loop {n}/{total} at {h}, in {d}. Ends on time.",
   bt_reprendre_maintenant:"Start now",bt_reprendre_maintenant_d:"Starts right away, ends earlier",commande:"Control",memoire:"Memory",volume:"Volume",
   aide_transport:"Play starts the memory with this mode, ahead of the schedule. Modes 0, 1 and 2: looping until Stop. Modes 3 and 4: once. The mode is sent to the MiniMad only if it changes. Stop goes back to the start of the sequence (black) and pauses.",
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
@@ -977,6 +984,8 @@ function afficherEtat(){
   $("#detailMode").textContent=detail;
   $("#blocReprendre").hidden=E.mode!=="suspendu"&&E.mode!=="attente_boucle";
   $("#btReprendre").hidden=E.mode!=="suspendu";
+  const rp=E.reprise_prevue;
+  $("#btReprendre small").textContent=rp?t("bt_reprendre_heure_dans",{n:rp.n,total:rp.total,h:hmTs(rp.depart),d:duree(rp.depart-E.horodatage-(Date.now()/1000-E._recu))}):t("bt_reprendre_heure_d");
   const b=E.boucle;
   if(b&&(b.en_cours||E.mode==="pause")){
     const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E._recu));

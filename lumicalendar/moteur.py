@@ -405,6 +405,23 @@ class Moteur:
         pc.update(jouees=n + 1, lancee=True, derniere=n, attente=None, depart_prevu=None)
         return self.lancer(mem, "planning", p.get("pause", 0), n + 1, pc["boucles"], auto, duree)
 
+    def prochain_depart(self, fenetre, t):
+        """Heure de la prochaine boucle sur la grille de la plage (ce que ferait « Reprendre à l'heure prévue »)."""
+        p = fenetre["plage"]
+        cle = fenetre["debut"].isoformat()
+        pc = self.plage_en_cours if self.plage_en_cours and self.plage_en_cours.get("cle") == cle else {}
+        origine = pc.get("origine", fenetre["debut"].timestamp())
+        cycle = planning.duree_plage(self.reglages, p) + float(p.get("pause", 0))
+        if cycle <= 0:
+            return None
+        ecoule = t - origine
+        n = int(ecoule // cycle)
+        if ecoule - n * cycle > self.TOLERANCE:
+            n += 1
+        if n >= p["boucles"]:
+            return None
+        return {"n": n + 1, "total": p["boucles"], "depart": origine + n * cycle}
+
     # -- ordres venant de la page web ----------------------------------------
     def ordre(self, o):
         action = o.get("action")
@@ -610,6 +627,7 @@ class Moteur:
                 "manuel": self.manuel,
                 "suspendu_jusqua": self.suspendu_jusqua,
                 "plage_en_cours": pc,
+                "reprise_prevue": self.prochain_depart(fenetre, t) if fenetre and mode == "suspendu" else None,
                 "boucles_restantes": max(0, pc["boucles"] - pc["jouees"]) if pc and not pc["terminee"] else None,
                 "stoppe": self.stoppe,
                 "sequence_chargee": self.sequence_chargee,

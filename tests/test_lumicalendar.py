@@ -228,6 +228,9 @@ class TestMoteur(unittest.TestCase):
         self.m.ordre({"action": "stop"})
         self.tourner(0.9)  # suspendue : rien ne part
         self.recus()
+        rp = self.m.etat()["reprise_prevue"]  # affiché sur « Reprendre à l'heure prévue »
+        self.assertLess(abs(rp["depart"] - self.m.plage_en_cours["origine"]) % 2, 0.01)
+        self.assertGreater(rp["depart"], time.time() - 0.3)
         self.m.ordre({"action": "reprendre"})
         origine = self.m.plage_en_cours["origine"]
         departs = []

@@ -427,7 +427,7 @@ fr:{
   demo_bandeau:"Démonstration : MiniMad simulé dans ton navigateur, rien n'est envoyé.",
   nav_pages:"Pages",onglet_etat:"État",onglet_planning:"Planning",onglet_memoires:"Mémoires",onglet_boutons:"Boutons",onglet_reglages:"Réglages",
   connexion:"Connexion…",aide:"Aide",lien_zip:"1. Télécharger le .zip (en 4G)",appareil:"Appareil",plages:"Plages",compte_boucle:"boucle en cours",compte_restantes:"restantes après",compte_fin:"fin prévue",
-  bt_reprendre:"Reprendre le planning",bt_reprendre_heure:"Reprendre à l'heure prévue",bt_reprendre_heure_d:"Finit à l'heure, peut attendre la prochaine boucle",
+  bt_reprendre:"Reprendre le planning",bt_reprendre_heure:"Reprendre à l'heure prévue",bt_reprendre_heure_d:"Finit à l'heure, peut attendre la prochaine boucle",bt_reprendre_heure_dans:"Boucle {n}/{total} à {h}, dans {d}. Finit à l'heure.",
   bt_reprendre_maintenant:"Lancer maintenant",bt_reprendre_maintenant_d:"Part tout de suite, finit plus tôt",commande:"Commande",memoire:"Mémoire",volume:"Volume",
   aide_transport:"Play lance la mémoire avec ce mode, avant le planning. Modes 0, 1 et 2 : en boucle jusqu'au Stop. Modes 3 et 4 : une seule fois. Le mode n'est envoyé au MiniMad que s'il change. Stop revient au début de la séquence (noir) et met en pause.",
   mode_actuel:"Mode de lecture du MiniMad : {mode}",mode_inconnu:"Mode de lecture du MiniMad : pas encore envoyé",
@@ -502,7 +502,7 @@ en:{
   demo_bandeau:"Demo: the MiniMad is simulated in your browser, nothing is sent.",
   nav_pages:"Pages",onglet_etat:"Status",onglet_planning:"Schedule",onglet_memoires:"Memories",onglet_boutons:"Buttons",onglet_reglages:"Settings",
   connexion:"Connecting…",aide:"Help",lien_zip:"1. Download the .zip (on 4G)",appareil:"Device",plages:"Time slots",compte_boucle:"current loop",compte_restantes:"left after",compte_fin:"expected end",
-  bt_reprendre:"Resume the schedule",bt_reprendre_heure:"Resume at the planned time",bt_reprendre_heure_d:"Ends on time, may wait for the next loop",
+  bt_reprendre:"Resume the schedule",bt_reprendre_heure:"Resume at the planned time",bt_reprendre_heure_d:"Ends on time, may wait for the next loop",bt_reprendre_heure_dans:"Loop {n}/{total} at {h}, in {d}. Ends on time.",
   bt_reprendre_maintenant:"Start now",bt_reprendre_maintenant_d:"Starts right away, ends earlier",commande:"Control",memoire:"Memory",volume:"Volume",
   aide_transport:"Play starts the memory with this mode, ahead of the schedule. Modes 0, 1 and 2: looping until Stop. Modes 3 and 4: once. The mode is sent to the MiniMad only if it changes. Stop goes back to the start of the sequence (black) and pauses.",
   mode_actuel:"MiniMad playback mode: {mode}",mode_inconnu:"MiniMad playback mode: not sent yet",
@@ -687,6 +687,8 @@ function afficherEtat(){
   $("#detailMode").textContent=detail;
   $("#blocReprendre").hidden=E.mode!=="suspendu"&&E.mode!=="attente_boucle";
   $("#btReprendre").hidden=E.mode!=="suspendu";
+  const rp=E.reprise_prevue;
+  $("#btReprendre small").textContent=rp?t("bt_reprendre_heure_dans",{n:rp.n,total:rp.total,h:hmTs(rp.depart),d:duree(rp.depart-E.horodatage-(Date.now()/1000-E._recu))}):t("bt_reprendre_heure_d");
   const b=E.boucle;
   if(b&&(b.en_cours||E.mode==="pause")){
     const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E._recu));

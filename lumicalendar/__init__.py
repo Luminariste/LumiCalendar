@@ -1,2 +1,2 @@
 """LumiCalendar v2 : planning et pilotage OSC d'un MiniMad (garageCube)."""
-VERSION = "2.4.3"
+VERSION = "2.4.4"

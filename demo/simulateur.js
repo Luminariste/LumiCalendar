@@ -188,6 +188,13 @@
     if (plageEnCours) { const pc = plageEnCours; plageEnCours = null; if (!pc.terminee) arreter("stop_fin"); }
   }
 
+  function prochainDepart(f, ts) {
+    const p = f.plage, pc = plageEnCours && plageEnCours.cle === iso(f.debut) ? plageEnCours : null;
+    const origine = pc ? pc.origine : f.debut.getTime() / 1000, cycle = dureeBoucle(p.memoire, p.mode_lecture) + (p.pause || 0);
+    if (cycle <= 0) return null;
+    const ecoule = ts - origine; let n = Math.floor(ecoule / cycle); if (ecoule - n * cycle > TOLERANCE) n += 1;
+    return n >= p.boucles ? null : { n: n + 1, total: p.boucles, depart: origine + n * cycle };
+  }
   function etat() {
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
     const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
@@ -195,11 +202,11 @@
     const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.4.3 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.4.4 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
-      fenetre: plage(f), prochaine: plage(p),
+      fenetre: plage(f), prochaine: plage(p), reprise_prevue: (f && modeEtat === "suspendu") ? prochainDepart(f, ts) : null,
       appareils: [...R.minimads.map(a => ({ ...a, genre: "MiniMad", joignable: true })), ...R.pixlites.map(a => ({ ...a, genre: "PixLite", joignable: true }))],
       systeme: { temperature: 41.2, alimentation: "0x0", uptime: 86400 }, niveaux: { volume: niveaux.volume ?? null, mode_lecture: niveaux.mode_lecture ?? null },
       evenements: evenements.slice(-40),
