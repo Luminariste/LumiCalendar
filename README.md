@@ -132,7 +132,7 @@ Pour trouver le bon volume, dans **État**, carte Commande :
 
 ## Travailler sur Mac avec MadMapper (mode Mac)
 
-Quand MadMapper envoie de l'Art-Net depuis le Mac, le MiniMad en envoie aussi et les lumières clignotent. Dans **État**, carte « Travail sur Mac » :
+Quand MadMapper envoie de l'Art-Net depuis le Mac, le MiniMad en envoie aussi et les lumières clignotent. Dans **Réglages**, carte « Travail sur Mac (MadMapper) » :
 
 1. **Couper l'Art-Net du MiniMad** : Stop (noir), planning suspendu, puis le Raspberry bloque par SSH les paquets Art-Net qui sortent du MiniMad (pare-feu `iptables`, port UDP 6454). Le MiniMad reste allumé et joignable. Si une boucle est en cours, l'interface demande confirmation.
 2. Tu travailles depuis le Mac.
