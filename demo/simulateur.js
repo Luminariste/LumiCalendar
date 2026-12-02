@@ -72,6 +72,13 @@
     redemarrage: ["(démo) Redémarrage du MiniMad.", "(demo) Restarting the MiniMad."],
     extinction: ["(démo) Extinction : MiniMad puis Raspberry.", "(demo) Shutdown: MiniMad then Raspberry."],
     reglages_recharges: ["Réglages rechargés. Une boucle en cours n'est pas coupée.", "Settings reloaded. A loop in progress is not cut."],
+    mac_debut: ["Mode Mac : planning suspendu, MiniMad en Stop, coupure de son Art-Net…", "Mac mode: schedule suspended, MiniMad stopped, cutting its Art-Net…"],
+    mac_coupe: ["(démo) Art-Net de {nom} coupé : seul le Mac pilote les lumières.", "(demo) {nom} Art-Net cut: only the Mac drives the lights."],
+    mac_rendu: ["(démo) Art-Net de {nom} rétabli.", "(demo) {nom} Art-Net restored."],
+    mac_fin: ["Fin du mode Mac : Stop (noir), puis le planning reprend à sa prochaine boucle prévue.", "Mac mode over: Stop (black), then the schedule resumes at its next scheduled loop."],
+    mac_prolonge: ["Mode Mac prolongé jusqu'à {h}.", "Mac mode extended until {h}."],
+    mac_ignore: ["Mode Mac en cours : ordre ignoré. Rends d'abord la main au MiniMad.", "Mac mode on: order ignored. Hand back to the MiniMad first."],
+    stop_demarrage: ["Stop (noir). La plage reprend à sa prochaine boucle prévue.", "Stop (black). The time slot resumes at its next scheduled loop."],
     err_memoire: ["La plage « {nom} » utilise une mémoire qui n'existe pas.", "Time slot “{nom}” uses a memory that does not exist."],
   };
   const BOUTONS = { fr: { red: "Rouge", yellow: "Jaune", blue: "Bleu", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" },
@@ -83,6 +90,8 @@
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
   let boucle = null, pauseDepuis = null, manuel = null, suspendu = null, plageEnCours = null, chargee = null, stoppe = false;
   let toutDeSuite = false;
+  let modeMac = null; // { depuis, jusqua, minimads, fin_en_cours }
+  const DUREE_MAC = 4 * 3600;
   const niveaux = { mode_lecture: 3, volume: 1 };
   let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
@@ -135,9 +144,19 @@
     if (plageEnCours) plageEnCours.lancee = false;
     boucle = null; pauseDepuis = null; stoppe = true; noter(cle, p);
   }
+  function quitterMac() {
+    modeMac.fin_en_cours = true;
+    setTimeout(() => {
+      R.minimads.forEach(m => noter("mac_rendu", { nom: m.nom }));
+      modeMac = null; manuel = null; suspendu = null; boucle = null; pauseDepuis = null; chargee = null;
+      if (plageEnCours) plageEnCours.attente = null;
+      noter("mac_fin"); arreter("stop_demarrage"); tic();
+    }, 900);
+  }
   function tic() {
     const t = new Date(), ts = t.getTime() / 1000;
     if (suspendu && ts >= suspendu) suspendu = null;
+    if (modeMac) { if (ts >= modeMac.jusqua && !modeMac.fin_en_cours) quitterMac(); return; }
     if (pauseDepuis) return;
     if (boucle && ts < boucle.fin + (boucle.pause || 0)) return;
     boucle = null;
@@ -199,12 +218,13 @@
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
     const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
       nom_memoire: (mem(x.plage.memoire) || {}).nom, mode_lecture: x.plage.mode_lecture, boucles: x.plage.boucles };
-    const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
+    const modeEtat = modeMac ? "mode_mac" : pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.4.5 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.5.1 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
+      mode_mac: modeMac && { ...modeMac, minimads: modeMac.minimads.slice() },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
       fenetre: plage(f), prochaine: plage(p), reprise_prevue: (f && modeEtat === "suspendu") ? prochainDepart(f, ts) : null,
       appareils: [...R.minimads.map(a => ({ ...a, genre: "MiniMad", joignable: true })), ...R.pixlites.map(a => ({ ...a, genre: "PixLite", joignable: true }))],
@@ -216,7 +236,17 @@
 
   function ordre(o) {
     const t = new Date(), ts = t.getTime() / 1000;
+    if (modeMac && ["play", "pause", "stop", "reprendre", "boutons", "redemarrer_minimad"].includes(o.action)) { noter("mac_ignore", {}, true); return; }
     switch (o.action) {
+      case "mode_mac": {
+        if (modeMac) break;
+        manuel = null; arreter("mac_debut");
+        modeMac = { depuis: ts, jusqua: ts + DUREE_MAC, minimads: [], fin_en_cours: false };
+        setTimeout(() => { if (!modeMac) return; modeMac.minimads = R.minimads.map(m => ({ nom: m.nom, ok: true, erreur: null })); R.minimads.forEach(m => noter("mac_coupe", { nom: m.nom })); }, 900);
+        break;
+      }
+      case "mode_mac_prolonger": if (modeMac) { modeMac.jusqua = ts + DUREE_MAC; noter("mac_prolonge", { h: hm(new Date(modeMac.jusqua * 1000)) }); } break;
+      case "mode_mac_fin": if (modeMac && !modeMac.fin_en_cours) quitterMac(); break;
       case "play": {
         if (pauseDepuis && boucle && (o.memoire == null || o.memoire === boucle.memoire)) {
           osc("/play"); boucle.fin += ts - pauseDepuis; if (plageEnCours && boucle.origine === "planning") plageEnCours.origine += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;

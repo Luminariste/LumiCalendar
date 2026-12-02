@@ -70,6 +70,7 @@ h3{font-size:16px;margin:16px 0 6px}
 .choix .b small{font-weight:400;color:var(--doux);font-size:13px}
 button.b,a.b{appearance:none;text-decoration:none;box-sizing:border-box;align-items:center;justify-content:center;border:1px solid var(--bord);background:var(--carte2);color:var(--texte);border-radius:12px;padding:12px 14px;font:600 16px var(--police);min-height:48px;flex:1 1 auto;cursor:pointer}
 button.b:active{transform:scale(.98)}
+button.b:disabled{opacity:.45;cursor:not-allowed;transform:none}
 button.b:focus-visible,nav.onglets button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
 button.principal{background:var(--accent);border-color:var(--accent);color:var(--accent-texte)}
 button.danger{background:var(--rouge-doux);border-color:var(--rouge);color:var(--rouge)}
@@ -373,6 +374,14 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <div class="ligne" style="margin-top:10px"><span data-t="version_installee"></span><b class="num" id="versionMaj">–</b></div>
         <div class="doux" id="resultatMaj"></div>
       </div>
+      <div class="carte" id="carteMac">
+        <h2 data-t="mode_mac" data-aide="aide_mode_mac"></h2>
+        <div class="boutons" id="macOff"><button class="b" id="btMac" data-t="bt_mac"></button></div>
+        <div id="macOn" hidden>
+          <div id="macMinimads"></div>
+          <div class="boutons"><button class="b principal" id="btMacFin" data-t="bt_mac_fin"></button><button class="b petit" id="btMacProlonger" data-t="bt_mac_prolonger"></button></div>
+        </div>
+      </div>
       <div class="carte">
         <h2 data-t="maintenance" data-aide="aide_eteindre"></h2>
         <div class="boutons">
@@ -498,6 +507,13 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     redemarrage: ["(démo) Redémarrage du MiniMad.", "(demo) Restarting the MiniMad."],
     extinction: ["(démo) Extinction : MiniMad puis Raspberry.", "(demo) Shutdown: MiniMad then Raspberry."],
     reglages_recharges: ["Réglages rechargés. Une boucle en cours n'est pas coupée.", "Settings reloaded. A loop in progress is not cut."],
+    mac_debut: ["Mode Mac : planning suspendu, MiniMad en Stop, coupure de son Art-Net…", "Mac mode: schedule suspended, MiniMad stopped, cutting its Art-Net…"],
+    mac_coupe: ["(démo) Art-Net de {nom} coupé : seul le Mac pilote les lumières.", "(demo) {nom} Art-Net cut: only the Mac drives the lights."],
+    mac_rendu: ["(démo) Art-Net de {nom} rétabli.", "(demo) {nom} Art-Net restored."],
+    mac_fin: ["Fin du mode Mac : Stop (noir), puis le planning reprend à sa prochaine boucle prévue.", "Mac mode over: Stop (black), then the schedule resumes at its next scheduled loop."],
+    mac_prolonge: ["Mode Mac prolongé jusqu'à {h}.", "Mac mode extended until {h}."],
+    mac_ignore: ["Mode Mac en cours : ordre ignoré. Rends d'abord la main au MiniMad.", "Mac mode on: order ignored. Hand back to the MiniMad first."],
+    stop_demarrage: ["Stop (noir). La plage reprend à sa prochaine boucle prévue.", "Stop (black). The time slot resumes at its next scheduled loop."],
     err_memoire: ["La plage « {nom} » utilise une mémoire qui n'existe pas.", "Time slot “{nom}” uses a memory that does not exist."],
   };
   const BOUTONS = { fr: { red: "Rouge", yellow: "Jaune", blue: "Bleu", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" },
@@ -509,6 +525,8 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
   const osc = (adresse, ...args) => console.log("MiniMad simulé reçoit :", adresse, ...args);
   let boucle = null, pauseDepuis = null, manuel = null, suspendu = null, plageEnCours = null, chargee = null, stoppe = false;
   let toutDeSuite = false;
+  let modeMac = null; // { depuis, jusqua, minimads, fin_en_cours }
+  const DUREE_MAC = 4 * 3600;
   const niveaux = { mode_lecture: 3, volume: 1 };
   let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
@@ -561,9 +579,19 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     if (plageEnCours) plageEnCours.lancee = false;
     boucle = null; pauseDepuis = null; stoppe = true; noter(cle, p);
   }
+  function quitterMac() {
+    modeMac.fin_en_cours = true;
+    setTimeout(() => {
+      R.minimads.forEach(m => noter("mac_rendu", { nom: m.nom }));
+      modeMac = null; manuel = null; suspendu = null; boucle = null; pauseDepuis = null; chargee = null;
+      if (plageEnCours) plageEnCours.attente = null;
+      noter("mac_fin"); arreter("stop_demarrage"); tic();
+    }, 900);
+  }
   function tic() {
     const t = new Date(), ts = t.getTime() / 1000;
     if (suspendu && ts >= suspendu) suspendu = null;
+    if (modeMac) { if (ts >= modeMac.jusqua && !modeMac.fin_en_cours) quitterMac(); return; }
     if (pauseDepuis) return;
     if (boucle && ts < boucle.fin + (boucle.pause || 0)) return;
     boucle = null;
@@ -625,12 +653,13 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
     const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
       nom_memoire: (mem(x.plage.memoire) || {}).nom, mode_lecture: x.plage.mode_lecture, boucles: x.plage.boucles };
-    const modeEtat = pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
+    const modeEtat = modeMac ? "mode_mac" : pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.4.5 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.5.1 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
+      mode_mac: modeMac && { ...modeMac, minimads: modeMac.minimads.slice() },
       boucles_restantes: pc && !pc.terminee ? Math.max(0, pc.boucles - pc.jouees) : null, stoppe, sequence_chargee: chargee,
       fenetre: plage(f), prochaine: plage(p), reprise_prevue: (f && modeEtat === "suspendu") ? prochainDepart(f, ts) : null,
       appareils: [...R.minimads.map(a => ({ ...a, genre: "MiniMad", joignable: true })), ...R.pixlites.map(a => ({ ...a, genre: "PixLite", joignable: true }))],
@@ -642,7 +671,17 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 
   function ordre(o) {
     const t = new Date(), ts = t.getTime() / 1000;
+    if (modeMac && ["play", "pause", "stop", "reprendre", "boutons", "redemarrer_minimad"].includes(o.action)) { noter("mac_ignore", {}, true); return; }
     switch (o.action) {
+      case "mode_mac": {
+        if (modeMac) break;
+        manuel = null; arreter("mac_debut");
+        modeMac = { depuis: ts, jusqua: ts + DUREE_MAC, minimads: [], fin_en_cours: false };
+        setTimeout(() => { if (!modeMac) return; modeMac.minimads = R.minimads.map(m => ({ nom: m.nom, ok: true, erreur: null })); R.minimads.forEach(m => noter("mac_coupe", { nom: m.nom })); }, 900);
+        break;
+      }
+      case "mode_mac_prolonger": if (modeMac) { modeMac.jusqua = ts + DUREE_MAC; noter("mac_prolonge", { h: hm(new Date(modeMac.jusqua * 1000)) }); } break;
+      case "mode_mac_fin": if (modeMac && !modeMac.fin_en_cours) quitterMac(); break;
       case "play": {
         if (pauseDepuis && boucle && (o.memoire == null || o.memoire === boucle.memoire)) {
           osc("/play"); boucle.fin += ts - pauseDepuis; if (plageEnCours && boucle.origine === "planning") plageEnCours.origine += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
@@ -776,6 +815,11 @@ fr:{
   // textes calculés
   rpi_injoignable:"Raspberry injoignable",rpi_injoignable_d:"Vérifie que tu es sur le wifi de l'installation.",
   moteur_arrete:"Moteur arrêté",moteur_arrete_d:"Il redémarre normalement seul en quelques secondes. Sinon : sudo systemctl restart lumi-moteur",
+  m_mode_mac:"Mode Mac",d_mode_mac:"Art-Net du MiniMad coupé, planning suspendu. Fin automatique à {h}.",
+  mode_mac:"Travail sur Mac (MadMapper)",bt_mac:"Couper l'Art-Net du MiniMad",bt_mac_fin:"Rendre la main au MiniMad",bt_mac_prolonger:"Prolonger de 4 h",
+  aide_mode_mac:"Coupe la sortie Art-Net du MiniMad : seul le Mac pilote les lumières, sans débrancher le câble. Le MiniMad reste allumé et joignable. Le planning est suspendu jusqu'à « Rendre la main », puis reprend à sa prochaine boucle prévue. Fin automatique au bout de 4 h. Débrancher puis rebrancher le MiniMad rétablit aussi son Art-Net.",
+  mac_q:"Une boucle est en cours : elle sera coupée (Stop). Couper l'Art-Net du MiniMad ?",mac_envoye:"Coupure demandée",mac_rendu:"Retour au MiniMad demandé",
+  mac_ok:"Art-Net coupé",mac_attente:"Coupure en cours…",mac_fin_en_cours:"Retour au MiniMad en cours…",
   m_attente:"Démarrage",m_pause:"En pause",m_manuel:"Play",m_suspendu:"Stop",m_planning:"En lecture",m_repos:"Au repos",
   d_attente:"Le MiniMad démarre, lecture dans {s} s.",d_pause:"Play pour reprendre là où la lecture s'est arrêtée.",d_manuel:"« {nom} » en boucle jusqu'au Stop.",d_manuel_1:"« {nom} » jouée une fois, puis Stop.",
   d_suspendu:"Plage suspendue jusqu'à {h}.",m_attente_boucle:"En attente",d_attente_boucle:"Boucle {n} sur {total} à {h} (dans {d}), à l'heure prévue par le planning. Le MiniMad attend sur le noir.",d_plage:"Plage « {nom} » · {memoire}",d_stoppe:"Le MiniMad attend en Stop, sur le noir.",
@@ -850,6 +894,11 @@ en:{
   plage_active:"Slot active",supprimer:"Delete",
   rpi_injoignable:"Raspberry unreachable",rpi_injoignable_d:"Check that you are on the installation's wifi.",
   moteur_arrete:"Engine stopped",moteur_arrete_d:"It normally restarts on its own within seconds. Otherwise: sudo systemctl restart lumi-moteur",
+  m_mode_mac:"Mac mode",d_mode_mac:"MiniMad Art-Net cut, schedule suspended. Ends automatically at {h}.",
+  mode_mac:"Working on the Mac (MadMapper)",bt_mac:"Cut the MiniMad Art-Net",bt_mac_fin:"Hand back to the MiniMad",bt_mac_prolonger:"Extend by 4 h",
+  aide_mode_mac:"Cuts the MiniMad Art-Net output: only the Mac drives the lights, no need to unplug the cable. The MiniMad stays on and reachable. The schedule is suspended until “Hand back”, then resumes at its next scheduled loop. Ends automatically after 4 h. Unplugging and replugging the MiniMad also restores its Art-Net.",
+  mac_q:"A loop is playing: it will be cut (Stop). Cut the MiniMad Art-Net?",mac_envoye:"Cut requested",mac_rendu:"Hand back requested",
+  mac_ok:"Art-Net cut",mac_attente:"Cutting…",mac_fin_en_cours:"Handing back to the MiniMad…",
   m_attente:"Starting",m_pause:"Paused",m_manuel:"Play",m_suspendu:"Stop",m_planning:"Playing",m_repos:"Idle",
   d_attente:"The MiniMad is starting, playback in {s} s.",d_pause:"Play to resume where playback stopped.",d_manuel:"“{nom}” looping until Stop.",d_manuel_1:"“{nom}” played once, then Stop.",
   d_suspendu:"Slot suspended until {h}.",m_attente_boucle:"Waiting",d_attente_boucle:"Loop {n} of {total} at {h} (in {d}), at the time set by the schedule. The MiniMad waits on black.",d_plage:"Slot “{nom}” · {memoire}",d_stoppe:"The MiniMad is waiting in Stop, on black.",
@@ -972,12 +1021,19 @@ function afficherEtat(){
   $("#horloge").textContent=E.maintenant.slice(11,16);
   $("#heurePi").textContent=E.maintenant.slice(11,19)+" "+E.maintenant.slice(8,10)+"/"+E.maintenant.slice(5,7);
   $("#avertHeure").hidden = Math.abs(E.horodatage - tel.getTime()/1000) < 90;
-  const modes={attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],attente_boucle:["m_attente_boucle","jaune"],planning:["m_planning","vert"],repos:["m_repos",""]};
+  const modes={mode_mac:["m_mode_mac","bleu"],attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],attente_boucle:["m_attente_boucle","jaune"],planning:["m_planning","vert"],repos:["m_repos",""]};
   const [cle,couleur]=modes[E.mode]||[E.mode,""];
   $("#texteMode").textContent=t(cle);$("#pastilleMode").className="pastille "+couleur;
   let detail="";
   if(!modeChoisi&&E.niveaux?.mode_lecture!=null){$("#cMode").value=String(E.niveaux.mode_lecture);modeChoisi=true;}
-  if(E.mode==="attente_minimad")detail=t("d_attente",{s:E.pret_dans});
+  const mac=E.mode_mac;
+  $("#macOff").hidden=!!mac;$("#macOn").hidden=!mac;
+  ["#btPlay","#btPause","#btStop"].forEach(x=>$(x).disabled=!!mac);
+  if(mac){$("#btMacFin").disabled=$("#btMacProlonger").disabled=mac.fin_en_cours;
+    $("#macMinimads").innerHTML=mac.fin_en_cours?`<div class="doux">${h(t("mac_fin_en_cours"))}</div>`:(R?.minimads||[]).map(m=>{const x=(mac.minimads||[]).find(y=>y.nom===m.nom);
+      return `<div class="ligne"><span><span class="pastille ${x?(x.ok?"bleu":"rouge"):"jaune"}" style="display:inline-block;margin-right:8px"></span>${h(m.nom)}</span><span class="${x&&!x.ok?"":"doux"}">${h(x?(x.ok?t("mac_ok"):x.erreur):t("mac_attente"))}</span></div>`;}).join("");}
+  if(E.mode==="mode_mac")detail=t("d_mode_mac",{h:hmTs(mac.jusqua)});
+  else if(E.mode==="attente_minimad")detail=t("d_attente",{s:E.pret_dans});
   else if(E.mode==="pause")detail=t("d_pause");
   else if(E.mode==="manuel")detail=t(MODES[E.niveaux?.mode_lecture]?.seul===false?"d_manuel_1":"d_manuel",{nom:E.boucle?.nom||memNom(E.manuel?.memoire)});
   else if(E.mode==="suspendu")detail=t("d_suspendu",{h:hmTs(E.suspendu_jusqua)});
@@ -1021,6 +1077,9 @@ let modeChoisi=false;
 $("#cMode").addEventListener("change",()=>{modeChoisi=true;});
 $("#btPlay").onclick=()=>{volApercu=null;modeChoisi=true;ordre({action:"play",memoire:$("#cMemoire").value,mode:+$("#cMode").value},"Play");};
 $("#btPause").onclick=()=>ordre({action:"pause"},"Pause");
+$("#btMac").onclick=async()=>{if(E?.boucle?.en_cours&&!await demander(t("mac_q")))return;ordre({action:"mode_mac"},t("mac_envoye"));};
+$("#btMacFin").onclick=()=>ordre({action:"mode_mac_fin"},t("mac_rendu"));
+$("#btMacProlonger").onclick=()=>ordre({action:"mode_mac_prolonger"},t("bt_mac_prolonger"));
 $("#btStop").onclick=()=>ordre({action:"stop"},"Stop");
 // Le curseur montre le volume du MiniMad. Quand on choisit une autre mémoire, il montre son volume
 // (aperçu, rien n'est envoyé) jusqu'au Play.
