@@ -15,6 +15,8 @@ FICHIER_REGLAGES = os.path.join(DOSSIER_DONNEES, "reglages.json")
 FICHIER_NIVEAUX = os.path.join(DOSSIER_DONNEES, "niveaux.json")
 # Boucle en cours, gardée sur la carte SD pour ne pas la couper si le Raspberry seul redémarre.
 FICHIER_REPRISE = os.path.join(DOSSIER_DONNEES, "reprise.json")
+# Mode Mac : Art-Net du MiniMad coupé pendant que MadMapper envoie depuis le Mac (gardé si le Raspberry redémarre).
+FICHIER_MODE_MAC = os.path.join(DOSSIER_DONNEES, "mode_mac.json")
 DOSSIER_MAJ = os.path.join(DOSSIER_DONNEES, "maj")
 FICHIER_ETAT = os.path.join(DOSSIER_RUN, "etat.json")
 

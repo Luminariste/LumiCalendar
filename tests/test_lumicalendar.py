@@ -350,6 +350,44 @@ class TestMoteur(unittest.TestCase):
         self.assertLess(self.m.plage_en_cours["origine"], origine)  # grille avancée : la plage finira plus tôt
         self.assertFalse(self.m.lancer_tout_de_suite)
 
+    def test_mode_mac(self):
+        # plage en cours, séquence de 1 s : le mode Mac met en Stop, plus rien ne part, puis la grille reprend
+        self.ecrire_plage(boucles=1000)
+        self.m.TOLERANCE = 0.3
+        self.tourner(0.3)
+        self.recus()
+        self.m.ordre({"action": "mode_mac"})
+        self.assertEqual([a for a, _ in self.recus()], ["/replay", "/pause"])
+        self.m.couper_artnet()
+        self.assertEqual(self.m.etat()["mode"], "mode_mac")
+        self.assertTrue(self.m.etat()["mode_mac"]["minimads"][0]["ok"])
+        self.m.ordre({"action": "play", "memoire": "a"})  # ignoré pendant le mode Mac
+        self.m.ordre({"action": "stop"})
+        self.tourner(2.2)
+        self.assertEqual(self.recus(), [])
+        self.m.ordre({"action": "mode_mac_fin"})
+        time.sleep(0.2)
+        self.assertIsNone(self.m.mode_mac)
+        departs = []
+        origine = self.m.plage_en_cours["origine"]
+        fin = time.time() + 1.5
+        while time.time() < fin:
+            self.m.tic()
+            for a, _ in self.recus():
+                if a == "/replay":
+                    departs.append(time.time())
+            time.sleep(0.02)
+        self.assertTrue(departs)  # Stop (noir) puis départs sur la grille seulement
+        for d in departs[1:]:
+            self.assertLess((d - origine) % 1, 0.5)
+
+    def test_mode_mac_fin_automatique(self):
+        self.m.ordre({"action": "mode_mac"})
+        self.m.mode_mac["jusqua"] = time.time() - 1
+        self.m.tic()
+        time.sleep(0.2)
+        self.assertIsNone(self.m.mode_mac)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,6 +47,17 @@ def lire_systeme():
     return info
 
 
+# Mode Mac : le MiniMad continue de tourner (joignable pour l'export MadMapper), seuls ses paquets
+# Art-Net sortants (UDP 6454) sont bloqués par son pare-feu. La règle n'est pas gardée au redémarrage
+# du MiniMad : débrancher puis rebrancher le MiniMad rétablit toujours l'Art-Net.
+REGLE_ARTNET = "OUTPUT -p udp --dport 6454 -j DROP"
+SCRIPT_COUPER = ("sudo -n sh -c 'command -v iptables >/dev/null || exit 3; "
+                 f"iptables -C {REGLE_ARTNET} 2>/dev/null && exit 0; iptables -I {REGLE_ARTNET} && echo nouveau'")
+SCRIPT_RENDRE = ("sudo -n sh -c 'command -v iptables >/dev/null || exit 3; "
+                 f"while iptables -D {REGLE_ARTNET} 2>/dev/null; do :; done'")
+DUREE_MODE_MAC = 4 * 3600  # fin automatique, au cas où on oublie de rendre la main
+
+
 def ping(ip):
     try:
         return subprocess.run(["ping", "-c", "1", "-W", "1", ip], stdout=subprocess.DEVNULL,
@@ -86,8 +97,12 @@ class Moteur:
         self.arret_initial_fait = False
         self.signature_reprise = None
         self.verif_reprise_jusqua = 0.0
+        self.mode_mac = commun.lire_json(commun.FICHIER_MODE_MAC)  # depuis, jusqua, minimads (ok / erreur)
+        if self.mode_mac:
+            self.mode_mac.setdefault("minimads", {})
+            self.arret_initial_fait = True  # la surveillance remet le MiniMad en Stop s'il a redémarré
         self.reprendre_etat_precedent()
-        if not self.arret_initial_fait and not simulation:
+        if not self.arret_initial_fait and not simulation and not self.mode_mac:
             self.preparer_reprise_apres_coupure()
 
     def reprendre_etat_precedent(self):
@@ -262,8 +277,13 @@ class Moteur:
         index = self.niveaux.get("mode_lecture")
         return commun.MODES_LECTURE.get(index) if index is not None else None
 
-    def lancer(self, mem, origine, pause=0.0, numero=None, total=None, relance_auto=False, duree=None):
+    def lancer(self, mem, origine, pause=0.0, numero=None, total=None, relance_auto=False, duree=None, debut=None):
+        # debut : heure prévue sur la grille de la plage. La boucle suivante se cale dessus, sinon le
+        # petit retard de chaque départ (jusqu'à 0,5 s) s'additionnerait et finirait par faire sauter une boucle.
+        # Au plus 1 s rattrapée : la fin de la séquence (noir) n'est jamais raccourcie davantage.
         maintenant = time.time()
+        if debut:
+            maintenant = max(min(maintenant, debut), maintenant - 1.0)
         seq = planning.sequence(self.reglages, mem["sequence"])
         if not relance_auto:  # quand le MiniMad boucle seul, on ne fait que compter
             self.appliquer_volume(mem)
@@ -299,6 +319,12 @@ class Moteur:
             self.recharger_si_modifie()
             t = time.time()
             maintenant = datetime.now()
+            if self.mode_mac:
+                if t >= self.mode_mac.get("jusqua", t + 1) and not self.mode_mac.get("fin_en_cours"):
+                    self.mode_mac["fin_en_cours"] = True
+                    self.noter("mac_fin_auto", h=DUREE_MODE_MAC // 3600)
+                    threading.Thread(target=self.quitter_mode_mac, daemon=True).start()
+                return  # le planning attend : rien n'est envoyé au MiniMad
             if self.suspendu_jusqua and t >= self.suspendu_jusqua:
                 self.suspendu_jusqua = None
             if t < self.pret_a:
@@ -403,7 +429,7 @@ class Moteur:
                 and pc.get("derniere") == n - 1)
         self.appliquer_mode(p.get("mode_lecture"))  # au cas où un Play manuel l'a changé
         pc.update(jouees=n + 1, lancee=True, derniere=n, attente=None, depart_prevu=None)
-        return self.lancer(mem, "planning", p.get("pause", 0), n + 1, pc["boucles"], auto, duree)
+        return self.lancer(mem, "planning", p.get("pause", 0), n + 1, pc["boucles"], auto, duree, debut=depart)
 
     def prochain_depart(self, fenetre, t):
         """Heure de la prochaine boucle sur la grille de la plage (ce que ferait « Reprendre à l'heure prévue »)."""
@@ -427,6 +453,21 @@ class Moteur:
         action = o.get("action")
         t = time.time()
         with self.verrou:
+            if action == "mode_mac":
+                return self.entrer_mode_mac()
+            if action == "mode_mac_prolonger":
+                if self.mode_mac:
+                    self.mode_mac["jusqua"] = t + DUREE_MODE_MAC
+                    self.sauver_mode_mac()
+                    self.noter("mac_prolonge", h=datetime.fromtimestamp(self.mode_mac["jusqua"]).strftime("%H:%M"))
+                return
+            if action == "mode_mac_fin":
+                if self.mode_mac and not self.mode_mac.get("fin_en_cours"):
+                    self.mode_mac["fin_en_cours"] = True
+                    threading.Thread(target=self.quitter_mode_mac, daemon=True).start()
+                return
+            if self.mode_mac and action in ("play", "pause", "stop", "reprendre", "boutons", "redemarrer_minimad"):
+                return self.noter("mac_ignore", logging.WARNING)
             if action == "play":
                 if self.pause_depuis and self.boucle and o.get("memoire") in (None, self.boucle.get("memoire")):
                     self.envoyer("play")
@@ -494,6 +535,95 @@ class Moteur:
                 self.eteindre()
             else:
                 self.noter("ordre_inconnu", logging.WARNING, a=repr(action))
+
+    # -- mode Mac : MadMapper pilote les lumières depuis le Mac ------------------------------------
+    def sauver_mode_mac(self):
+        if self.simulation:
+            return
+        try:
+            if self.mode_mac:
+                donnees = {k: v for k, v in self.mode_mac.items() if k in ("depuis", "jusqua")}
+                commun.ecrire_json_sur(commun.FICHIER_MODE_MAC, donnees)
+            elif os.path.exists(commun.FICHIER_MODE_MAC):
+                os.remove(commun.FICHIER_MODE_MAC)
+        except OSError as erreur:
+            journal.warning("Mode Mac non enregistré : %s", erreur)
+
+    def ssh(self, m, script, delai=15):
+        """Lance un script sur le MiniMad. Renvoie (ok, sortie, message d'erreur lisible)."""
+        try:
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+                                "-o", "StrictHostKeyChecking=accept-new",
+                                f"{self.reglages['ssh_minimad']}@{m['ip']}", script],
+                               capture_output=True, text=True, timeout=delai)
+        except (OSError, subprocess.SubprocessError):
+            return False, "", textes.t(self.langue, "ssh_injoignable")
+        if r.returncode == 0:
+            return True, r.stdout, None
+        erreur = r.stderr.strip()
+        if r.returncode == 255:
+            return False, "", textes.t(self.langue, "ssh_injoignable")
+        if r.returncode == 3:
+            return False, "", textes.t(self.langue, "ssh_iptables")
+        if "password" in erreur.lower() or "mot de passe" in erreur.lower():
+            return False, "", textes.t(self.langue, "ssh_sudo")
+        return False, "", (erreur or f"code {r.returncode}")[:200]
+
+    def entrer_mode_mac(self):
+        """Stop (noir), planning suspendu, puis Art-Net du MiniMad coupé. Action volontaire : une boucle
+        en cours est coupée (l'interface demande confirmation)."""
+        if self.mode_mac:
+            return
+        t = time.time()
+        self.manuel = None
+        self.arreter("mac_debut")
+        self.mode_mac = {"depuis": t, "jusqua": t + DUREE_MODE_MAC, "minimads": {}}
+        self.sauver_mode_mac()
+        threading.Thread(target=self.couper_artnet, daemon=True).start()
+
+    def couper_artnet(self, surveillance=False):
+        for m in list(self.reglages["minimads"]):
+            if self.simulation:
+                ok, sortie, erreur = True, "" if surveillance else "nouveau", None
+            else:
+                ok, sortie, erreur = self.ssh(m, SCRIPT_COUPER)
+            with self.verrou:
+                if not self.mode_mac or self.mode_mac.get("fin_en_cours"):
+                    return
+                avant = self.mode_mac["minimads"].get(m["ip"], {})
+                self.mode_mac["minimads"][m["ip"]] = {"nom": m["nom"], "ok": ok, "erreur": erreur}
+                if ok and "nouveau" in sortie:
+                    if surveillance:  # règle perdue : le MiniMad a redémarré et rejoue sa séquence
+                        self.envoyer("stop")
+                        self.stoppe = True
+                        self.noter("mac_recoupe", nom=m["nom"])
+                    else:
+                        self.noter("mac_coupe", nom=m["nom"])
+                elif ok and not avant.get("ok"):
+                    self.noter("mac_coupe", nom=m["nom"])
+                elif not ok and avant.get("erreur") != erreur:
+                    self.noter("mac_coupe_ko", logging.WARNING, nom=m["nom"], err=erreur)
+
+    def quitter_mode_mac(self):
+        """Art-Net rétabli, puis comme après un démarrage : Stop (noir) et la plage reprend à sa
+        prochaine boucle prévue. Jamais de séquence lancée au milieu."""
+        for m in list(self.reglages["minimads"]):
+            ok, _, erreur = (True, "", None) if self.simulation else self.ssh(m, SCRIPT_RENDRE)
+            with self.verrou:
+                if ok:
+                    self.noter("mac_rendu", nom=m["nom"])
+                else:
+                    self.noter("mac_rendu_ko", logging.WARNING, nom=m["nom"], err=erreur)
+        with self.verrou:
+            self.mode_mac = None
+            self.sauver_mode_mac()
+            self.manuel = None
+            self.suspendu_jusqua = None
+            self.boucle = None
+            self.pause_depuis = None
+            self.sequence_chargee = None  # un export a pu changer la liste des séquences
+            self.arret_initial_fait = False  # tic() : Stop, puis attente de la prochaine boucle prévue
+            self.noter("mac_fin")
 
     BOUTONS = ("red", "yellow", "blue", "up", "down", "left", "right")
 
@@ -574,6 +704,8 @@ class Moteur:
                                 self.pret_a = time.time() + self.reglages["attente_demarrage_minimad"]
                         precedent = {"joignable": ok, "depuis": datetime.now().isoformat(timespec="seconds")}
                     self.appareils[a["ip"]] = dict(precedent, nom=a["nom"], ip=a["ip"], genre=genre)
+                if self.mode_mac and not self.mode_mac.get("fin_en_cours"):
+                    self.couper_artnet(surveillance=True)
                 self.systeme = lire_systeme()
                 if not self.simulation and time.time() - self.derniere_synchro_rtc > 3600:
                     self.derniere_synchro_rtc = time.time()
@@ -587,7 +719,9 @@ class Moteur:
             fenetre = planning.fenetre_active(self.reglages, maintenant)
             prochaine = planning.prochaine_fenetre(self.reglages, maintenant)
             pc = self.plage_en_cours
-            if t < self.pret_a:
+            if self.mode_mac:
+                mode = "mode_mac"
+            elif t < self.pret_a:
                 mode = "attente_minimad"
             elif self.pause_depuis:
                 mode = "pause"
@@ -630,6 +764,9 @@ class Moteur:
                 "reprise_prevue": self.prochain_depart(fenetre, t) if fenetre and mode == "suspendu" else None,
                 "boucles_restantes": max(0, pc["boucles"] - pc["jouees"]) if pc and not pc["terminee"] else None,
                 "stoppe": self.stoppe,
+                "mode_mac": {"depuis": self.mode_mac["depuis"], "jusqua": self.mode_mac["jusqua"],
+                             "fin_en_cours": bool(self.mode_mac.get("fin_en_cours")),
+                             "minimads": list(self.mode_mac["minimads"].values())} if self.mode_mac else None,
                 "sequence_chargee": self.sequence_chargee,
                 "fenetre": plage(fenetre),
                 "prochaine": plage(prochaine),

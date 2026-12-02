@@ -130,6 +130,19 @@ Pour trouver le bon volume, dans **État**, carte Commande :
 2. Ajuste le volume (curseur ou boutons −5 / +1…). Le volume part quand tu lâches le curseur.
 3. **Garder ce volume dans la mémoire**.
 
+## Travailler sur Mac avec MadMapper (mode Mac)
+
+Quand MadMapper envoie de l'Art-Net depuis le Mac, le MiniMad en envoie aussi et les lumières clignotent. Dans **État**, carte « Travail sur Mac » :
+
+1. **Couper l'Art-Net du MiniMad** : Stop (noir), planning suspendu, puis le Raspberry bloque par SSH les paquets Art-Net qui sortent du MiniMad (pare-feu `iptables`, port UDP 6454). Le MiniMad reste allumé et joignable. Si une boucle est en cours, l'interface demande confirmation.
+2. Tu travailles depuis le Mac.
+3. **Rendre la main au MiniMad** : l'Art-Net est rétabli, Stop, puis la plage reprend à sa prochaine boucle prévue (ou « Lancer maintenant »).
+
+- Fin automatique au bout de 4 h, si on oublie (« Prolonger de 4 h » pour continuer).
+- Si le MiniMad redémarre pendant le mode Mac, le Raspberry recoupe son Art-Net dans les 20 s et le remet en Stop.
+- Le blocage n'est pas gardé par le MiniMad : le débrancher puis le rebrancher rétablit toujours l'Art-Net.
+- Il faut la clé SSH (`sudo lumi cle-minimad`) et `iptables` sur le MiniMad. Sinon, la carte affiche la raison.
+
 ## Ce que nous apprend le modèle TouchOSC
 
 Les modèles TouchOSC du MiniMad (`MiniMad_4` et ta version `CYMO`) utilisent ces adresses :
@@ -158,6 +171,7 @@ Tout ce qui en dépend se règle dans l'interface, sans toucher au code :
 | La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Mémoires → durée de la séquence, plage → pause entre boucles |
 | `/replay` puis `/pause` donne-t-il bien un noir propre ? | Réglages → Avancé (commande « stop ») |
 | Le bouton SYNC de LumiCalendar reçoit-il un retour ? Lequel ? | Rien à régler : dis-moi ce qui s'affiche |
+| Mode Mac : les lumières arrêtent-elles de clignoter ? MadMapper voit-il le MiniMad pour l'export pendant le mode Mac ? | Sinon : « Rendre la main » avant d'exporter |
 
 Pour tester à la main depuis le Raspberry : `lumi osc /media_index i 1`, `lumi osc /replay`.
 
