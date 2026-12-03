@@ -359,15 +359,26 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <h2 data-t="heure" data-aide="aide_heure"></h2>
         <div class="ligne"><span data-t="heure_pi"></span><b class="num" id="heurePi">–</b></div>
         <div class="ligne"><span data-t="heure_tel"></span><b class="num" id="heureTel">–</b></div>
-        <div class="boutons"><button class="b" id="btHeure" data-t="bt_heure"></button></div>
+        <div class="boutons" data-pi><button class="b" id="btHeure" data-t="bt_heure"></button></div>
       </div>
       <div class="carte">
-        <h2>Raspberry</h2>
-        <div class="ligne"><span data-t="temperature"></span><b class="num" id="temperature">–</b></div>
-        <div class="ligne"><span data-t="alimentation"></span><b id="alim">–</b></div>
+        <h2 data-t="carte_systeme"></h2>
+        <div class="ligne" data-pi><span data-t="temperature"></span><b class="num" id="temperature">–</b></div>
+        <div class="ligne" data-pi><span data-t="alimentation"></span><b id="alim">–</b></div>
+        <div class="ligne" data-mac hidden><span data-t="veille" data-aide="aide_veille"></span><b id="veille">–</b></div>
         <div class="ligne"><span>Version</span><b id="version">–</b></div>
       </div>
-      <div class="carte">
+      <div class="carte" data-mac hidden>
+        <h2 data-t="carte_raspberry" data-aide="aide_raspberry"></h2>
+        <label for="ipRaspberry" style="margin-top:0" data-t="ip_raspberry"></label><input id="ipRaspberry" class="num" inputmode="decimal" value="192.168.0.150">
+        <div class="boutons"><button class="b" id="btRecuperer" data-t="bt_recuperer"></button><button class="b" id="btEnvoyerPi" data-t="bt_envoyer_pi"></button></div>
+      </div>
+      <div class="carte" data-mac hidden>
+        <h2 data-t="acces_ssh" data-aide="aide_ssh"></h2>
+        <label for="mdpMinimad" style="margin-top:0" data-t="mdp_minimad"></label><input id="mdpMinimad" type="password" placeholder="raspberry" autocomplete="off">
+        <div class="boutons"><button class="b" id="btCle" data-t="bt_cle"></button></div>
+      </div>
+      <div class="carte" data-pi>
         <h2 data-t="maj" data-aide="aide_maj"></h2>
         <a class="b" style="display:inline-flex;margin-bottom:12px" href="https://github.com/Luminariste/LumiCalendar/archive/refs/heads/main.zip" target="_blank" rel="noopener" data-t="lien_zip"></a>
         <label for="fichierMaj" data-t="fichier_zip"></label><input type="file" id="fichierMaj" accept=".zip,application/zip">
@@ -477,6 +488,13 @@ fr:{
   affichage:"Affichage",theme:"Thème de cet appareil",theme_auto:"Automatique",theme_clair:"Clair (plein jour)",theme_sombre:"Sombre (nuit)",
   heure:"Heure",heure_pi:"Heure du Raspberry",heure_tel:"Heure de cet appareil",bt_heure:"Régler le Raspberry sur cette heure",
   aide_heure:"Le module RTC garde l'heure pendant les coupures. Le planning suit l'heure du Raspberry.",
+  carte_systeme:"Raspberry",veille:"Veille du Mac",veille_ok:"Empêchée",veille_ko:"Possible",
+  aide_veille:"Le Mac ne se met pas en veille tant que LumiCalendar est ouvert. Écran rabattu, il s'endort quand même.",
+  carte_raspberry:"Raspberry",ip_raspberry:"Adresse du Raspberry",bt_recuperer:"Récupérer son planning",bt_envoyer_pi:"Lui envoyer ce planning",
+  aide_raspberry:"Copie tout le planning (plages, mémoires, séquences, réglages) entre ce Mac et le Raspberry. Un seul des deux doit piloter le MiniMad.",
+  recuperer_q:"Remplacer le planning de ce Mac par celui du Raspberry ?",envoyer_pi_q:"Remplacer le planning du Raspberry par celui de ce Mac ?",recupere:"Planning récupéré",envoye_pi:"Planning envoyé au Raspberry",
+  acces_ssh:"Accès SSH au MiniMad",mdp_minimad:"Mot de passe du MiniMad",bt_cle:"Autoriser ce Mac",cle_envoyee:"Autorisation en cours, voir le journal",
+  aide_ssh:"Une seule fois par Mac. Sert à Redémarrer le MiniMad, au mode Mac et à la reprise sans coupure. Le mot de passe n'est pas enregistré.",
   temperature:"Température",alimentation:"Alimentation",alim_ok:"OK",alim_ko:"Problème ({v})",
   maj:"Mise à jour sans internet",aide_maj:"Sur ton téléphone (en 4G), télécharge le .zip de la nouvelle version depuis GitHub, puis choisis-le ici. Le planning est conservé.",
   fichier_zip:"Fichier .zip",bt_maj:"Installer la mise à jour",maintenance:"Maintenance",bt_reboot_minimad:"Redémarrer le MiniMad",bt_eteindre:"Éteindre l'installation",
@@ -557,6 +575,13 @@ en:{
   affichage:"Display",theme:"Theme on this device",theme_auto:"Automatic",theme_clair:"Light (daytime)",theme_sombre:"Dark (night)",
   heure:"Clock",heure_pi:"Raspberry time",heure_tel:"This device's time",bt_heure:"Set the Raspberry to this time",
   aide_heure:"The RTC module keeps the time during power cuts. The schedule follows the Raspberry's clock.",
+  carte_systeme:"Raspberry",veille:"Mac sleep",veille_ok:"Prevented",veille_ko:"Possible",
+  aide_veille:"The Mac does not sleep while LumiCalendar is open. With the lid closed, it sleeps anyway.",
+  carte_raspberry:"Raspberry",ip_raspberry:"Raspberry address",bt_recuperer:"Get its schedule",bt_envoyer_pi:"Send it this schedule",
+  aide_raspberry:"Copies the whole schedule (time slots, memories, sequences, settings) between this Mac and the Raspberry. Only one of them should drive the MiniMad.",
+  recuperer_q:"Replace this Mac's schedule with the Raspberry's?",envoyer_pi_q:"Replace the Raspberry's schedule with this Mac's?",recupere:"Schedule retrieved",envoye_pi:"Schedule sent to the Raspberry",
+  acces_ssh:"MiniMad SSH access",mdp_minimad:"MiniMad password",bt_cle:"Allow this Mac",cle_envoyee:"Authorizing, see the log",
+  aide_ssh:"Once per Mac. Used for Restart the MiniMad, Mac mode and uncut resume. The password is not saved.",
   temperature:"Temperature",alimentation:"Power supply",alim_ok:"OK",alim_ko:"Problem ({v})",
   maj:"Offline update",aide_maj:"On your phone (on 4G), download the new version's .zip from GitHub, then choose it here. The schedule is kept.",
   fichier_zip:".zip file",bt_maj:"Install the update",maintenance:"Maintenance",bt_reboot_minimad:"Restart the MiniMad",bt_eteindre:"Shut down the installation",
@@ -603,6 +628,17 @@ const MODES = {
   3:{nom:"Play media once and blackout",seul:false,liste:false},
   4:{nom:"Play media once and freeze",seul:false,liste:false},
 };
+// Application Mac : mêmes écrans, quelques textes changent (le Mac remplace le Raspberry).
+const TEXTES_MAC={
+ fr:{carte_systeme:"Mac",heure_pi:"Heure du Mac",aide_heure:"Le planning suit l'heure du Mac.",avert_heure:"L'heure du Mac est décalée par rapport à cet appareil.",
+  rpi_injoignable:"Mac injoignable",rpi_injoignable_d:"Vérifie que LumiCalendar est ouvert sur le Mac et que tu es sur le même wifi.",
+  bt_eteindre:"Éteindre le MiniMad",eteindre_q:"Éteindre le MiniMad ? Le Mac reste allumé.",
+  aide_eteindre:"Éteindre : le MiniMad s'éteint proprement. Attends que sa LED verte clignote 6 fois avant de couper le courant."},
+ en:{carte_systeme:"Mac",heure_pi:"Mac time",aide_heure:"The schedule follows the Mac's clock.",avert_heure:"The Mac's clock differs from this device.",
+  rpi_injoignable:"Mac unreachable",rpi_injoignable_d:"Check that LumiCalendar is open on the Mac and that you are on the same wifi.",
+  bt_eteindre:"Shut down the MiniMad",eteindre_q:"Shut down the MiniMad? The Mac stays on.",
+  aide_eteindre:"Shut down: the MiniMad shuts down cleanly. Wait for its green LED to blink 6 times before cutting the power."}};
+let PLATEFORME="pi";
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const api = window.LUMI_API || {
@@ -615,7 +651,7 @@ function lireLocal(cle){try{return localStorage.getItem(cle)||"";}catch(e){retur
 function ecrireLocal(cle,v){try{localStorage.setItem(cle,v);}catch(e){}}
 let LANGUE = lireLocal("lumi-langue") || ((navigator.language||"fr").startsWith("fr")?"fr":"en");
 if(!TEXTES[LANGUE])LANGUE="fr";
-function t(cle,p){let s=TEXTES[LANGUE][cle]??TEXTES.fr[cle]??cle;if(p&&typeof s==="string")for(const k in p)s=s.split("{"+k+"}").join(p[k]);return s;}
+function t(cle,p){let s=(PLATEFORME==="mac"?TEXTES_MAC[LANGUE]?.[cle]??TEXTES_MAC.fr[cle]:undefined)??TEXTES[LANGUE][cle]??TEXTES.fr[cle]??cle;if(p&&typeof s==="string")for(const k in p)s=s.split("{"+k+"}").join(p[k]);return s;}
 function traduire(){
   document.documentElement.lang=LANGUE;
   $$("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
@@ -692,6 +728,10 @@ function afficherEtat(){
   if(!E){$("#texteMode").textContent=t("rpi_injoignable");$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent=t("rpi_injoignable_d");return;}
   if(!E.moteur_actif){$("#texteMode").textContent=t("moteur_arrete");$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent=t("moteur_arrete_d");return;}
   $("#horloge").textContent=E.maintenant.slice(11,16);
+  if((E.plateforme||"pi")!==PLATEFORME){PLATEFORME=E.plateforme||"pi";
+    $$("[data-pi]").forEach(e=>e.hidden=PLATEFORME==="mac");$$("[data-mac]").forEach(e=>e.hidden=PLATEFORME!=="mac");
+    $("#ipRaspberry").value=lireLocal("lumi-ip-raspberry")||"192.168.0.150";
+    traduire();if(R)afficherTout();}
   $("#heurePi").textContent=E.maintenant.slice(11,19)+" "+E.maintenant.slice(8,10)+"/"+E.maintenant.slice(5,7);
   $("#avertHeure").hidden = Math.abs(E.horodatage - tel.getTime()/1000) < 90;
   const modes={mode_mac:["m_mode_mac","bleu"],attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],attente_boucle:["m_attente_boucle","jaune"],planning:["m_planning","vert"],repos:["m_repos",""]};
@@ -736,6 +776,7 @@ function afficherEtat(){
   $("#appareils").innerHTML=(E.appareils||[]).map(a=>`<div class="ligne"><span style="color:var(--texte)"><span class="pastille ${a.joignable?"vert":"rouge"}" style="display:inline-block;margin-right:8px"></span>${h(a.nom)}</span><span class="num">${h(a.ip)}</span></div>`).join("")||h(t("verif"));
   const s=E.systeme||{};
   $("#temperature").textContent=s.temperature!=null?s.temperature+" °C":"–";
+  $("#veille").textContent=s.veille_bloquee?t("veille_ok"):t("veille_ko");
   $("#alim").textContent=s.alimentation==null?"–":s.alimentation==="0x0"?t("alim_ok"):t("alim_ko",{v:s.alimentation});
   $("#journal").innerHTML=(E.evenements||[]).slice().reverse().map(ev=>`<div class="${ev.alerte?"alerte":""}"><span class="doux num">${ev.t.slice(8,10)}/${ev.t.slice(5,7)} ${ev.t.slice(11,19)}</span> ${h(ev.texte)}</div>`).join("");
   $("#version").textContent=`${E.version}${E.simulation?" · simulation":""}`;$("#versionMaj").textContent=E.version;
@@ -926,6 +967,16 @@ $("#btAjoutMinimad").onclick=()=>{R.minimads.push({nom:"MiniMad "+(R.minimads.le
 $("#btAjoutPixlite").onclick=()=>{R.pixlites.push({nom:t("appareil")+" "+(R.pixlites.length+1),ip:""});listeAppareils("pixlites","#listePixlites");modifie();};
 $("#btRebootMinimad").onclick=async()=>{if(await demander(t("reboot_q")))ordre({action:"redemarrer_minimad"},t("reboot_ok"));};
 $("#btEteindre").onclick=async()=>{if(await demander(t("eteindre_q")))ordre({action:"eteindre"},t("eteindre_ok"));};
+$("#ipRaspberry").onchange=e=>ecrireLocal("lumi-ip-raspberry",e.target.value.trim());
+async function echangerRaspberry(sens){
+  if(!await demander(t(sens==="recuperer"?"recuperer_q":"envoyer_pi_q")))return;
+  try{const r=await api.envoyer("POST","/api/raspberry",{sens,ip:$("#ipRaspberry").value.trim()});
+    if(sens==="recuperer"){R0=r;R=structuredClone(R0);changerLangue(R.langue||"fr");afficherTout();}
+    toast(t(sens==="recuperer"?"recupere":"envoye_pi"));}catch(e){toast(e.message,true);}
+}
+$("#btRecuperer").onclick=()=>echangerRaspberry("recuperer");
+$("#btEnvoyerPi").onclick=()=>echangerRaspberry("envoyer");
+$("#btCle").onclick=()=>{ordre({action:"cle_minimad",mot_de_passe:$("#mdpMinimad").value||"raspberry"},t("cle_envoyee"));$("#mdpMinimad").value="";};
 $("#btMaj").onclick=async()=>{const f=$("#fichierMaj").files[0];if(!f)return toast(t("choisis_zip"),true);
   const avant=E?.version;$("#resultatMaj").textContent=t("envoi");
   try{await api.envoyer("POST","/api/maj",f,true);$("#resultatMaj").textContent=t("maj_recue");

@@ -17,6 +17,22 @@ Planning et pilotage d'un **MiniMad Light** (garageCube) depuis un Raspberry Pi,
 - **Fichier hors ligne** : télécharge [`demo/lumicalendar-demo.html`](demo/lumicalendar-demo.html) (bouton « Download raw file » sur GitHub) et ouvre-le avec Safari ou Chrome.
 - **Sur Mac avec le vrai moteur** (optionnel) : `python3 outils/demo_locale.py`, puis http://localhost:8080. Les messages OSC que recevrait le MiniMad s'affichent dans le Terminal.
 
+## Faire tourner LumiCalendar sur un Mac (sans Raspberry)
+
+L'application **LumiCalendar.app** remplace le Raspberry : même planning, même interface, le Mac pilote le MiniMad.
+
+1. Télécharge `LumiCalendar-mac.zip`, double-clique dessus, range `LumiCalendar.app` dans Applications.
+2. Premier lancement : clic droit sur l'app, **Ouvrir**, puis **Ouvrir** (l'app n'est pas signée par Apple). Sur macOS 15 : Réglages Système, Confidentialité et sécurité, **Ouvrir quand même**. Accepte l'accès au réseau local.
+3. Réglages, carte Raspberry : **Récupérer son planning** copie tout depuis le Raspberry (ou saisis-le à la main).
+4. Réglages, Accès SSH au MiniMad : **Autoriser ce Mac** (une seule fois).
+
+- L'heure est celle du Mac. Le Mac ne se met pas en veille tant que l'app est ouverte (écran rabattu, il s'endort quand même).
+- Depuis le téléphone, sur le même wifi : l'adresse est dans le titre de la fenêtre (ex. `http://192.168.0.20:8080`).
+- Quitter l'app arrête le planning : la boucle en cours finit, le MiniMad passe au noir.
+- Un seul des deux doit piloter le MiniMad : débranche le Raspberry quand le Mac prend le relais.
+- Réglages et journal : `~/Library/Application Support/LumiCalendar`.
+- Construire l'app soi-même : `mac/construire.sh` sur un Mac (GitHub le fait à chaque modification, onglet Actions).
+
 ## Installer sur le Raspberry (une seule fois, chez toi, avec internet)
 
 Compte 30 minutes. Tu n'écris aucun code : tu copies trois commandes.

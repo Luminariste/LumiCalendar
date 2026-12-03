@@ -9,6 +9,8 @@ import logging
 import os
 import socket
 import time
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import VERSION, commun
@@ -20,6 +22,24 @@ TAILLE_MAX_MAJ = 30 * 1024 * 1024
 def envoyer_ordre(ordre):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.sendto(json.dumps(ordre).encode("utf-8"), ("127.0.0.1", commun.PORT_COMMANDES))
+
+
+def echanger_raspberry(sens, ip):
+    """Mac : récupère le planning du Raspberry, ou lui envoie celui du Mac (mêmes réglages, même format)."""
+    hote, _, port = (ip or "").partition(":")
+    if not commun.IP.match(hote) or (port and not port.isdigit()):
+        raise commun.ErreurReglages("Adresse IP invalide.")
+    url = f"http://{ip}/api/reglages"
+    ouvrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open  # réseau local : jamais de proxy
+    if sens == "recuperer":
+        with ouvrir(url, timeout=6) as r:
+            reglages = commun.valider(json.loads(r.read()))
+        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, reglages)
+        return reglages
+    corps = json.dumps(commun.lire_reglages(), ensure_ascii=False).encode("utf-8")
+    requete = urllib.request.Request(url, data=corps, method="PUT", headers={"Content-Type": "application/json"})
+    with ouvrir(requete, timeout=6) as r:
+        return json.loads(r.read())
 
 
 def lire_etat():
@@ -85,6 +105,20 @@ class Gestionnaire(BaseHTTPRequestHandler):
             if self.path == "/api/commande":
                 envoyer_ordre(json.loads(self.lire_corps()))
                 return self.repondre(200, {"ok": True})
+            if self.path == "/api/raspberry":
+                o = json.loads(self.lire_corps())
+                try:
+                    return self.repondre(200, echanger_raspberry(o.get("sens"), str(o.get("ip", ""))))
+                except commun.ErreurReglages as erreur:
+                    return self.repondre(400, {"erreur": str(erreur)})
+                except urllib.error.HTTPError as erreur:
+                    try:
+                        message = json.loads(erreur.read()).get("erreur")
+                    except ValueError:
+                        message = None
+                    return self.repondre(502, {"erreur": message or f"Raspberry : erreur {erreur.code}"})
+                except (OSError, ValueError):
+                    return self.repondre(502, {"erreur": "Raspberry injoignable."})
             if self.path == "/api/maj":
                 donnees = self.lire_corps(TAILLE_MAX_MAJ)
                 if not donnees.startswith(b"PK"):

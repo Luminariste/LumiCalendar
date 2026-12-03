@@ -24,6 +24,12 @@ journal = logging.getLogger("lumi-moteur")
 
 
 def uptime_systeme():
+    if commun.MAC:  # depuis le démarrage du Mac (kern.boottime : { sec = 1701600000, usec = 0 } ...)
+        try:
+            r = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=2)
+            return max(0.0, time.time() - int(r.stdout.split("sec =")[1].split(",")[0]))
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            return 10_000.0
     try:
         with open("/proc/uptime") as f:
             return float(f.read().split()[0])
@@ -32,6 +38,8 @@ def uptime_systeme():
 
 
 def lire_systeme():
+    if commun.MAC:
+        return {"uptime": int(uptime_systeme()), "veille_bloquee": veille_bloquee()}
     info = {}
     try:
         with open("/sys/class/thermal/thermal_zone0/temp") as f:
@@ -58,9 +66,23 @@ SCRIPT_RENDRE = ("sudo -n sh -c 'command -v iptables >/dev/null || exit 3; "
 DUREE_MODE_MAC = 4 * 3600  # fin automatique, au cas où on oublie de rendre la main
 
 
-def ping(ip):
+def veille_bloquee():
+    """Mac : l'application lance « caffeinate » et note son numéro de processus."""
     try:
-        return subprocess.run(["ping", "-c", "1", "-W", "1", ip], stdout=subprocess.DEVNULL,
+        pid = int(os.environ.get("LUMI_CAFFEINATE", "0"))
+        if pid <= 0:
+            return False
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def ping(ip):
+    # Sur Mac, -W est en millisecondes : on utilise -t (délai total en secondes).
+    options = ["-t", "2"] if commun.MAC else ["-W", "1"]
+    try:
+        return subprocess.run(["ping", "-c", "1", *options, ip], stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=3).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
@@ -89,7 +111,7 @@ class Moteur:
         self.systeme = {}
         self.derniere_synchro_rtc = 0.0
         attente = self.reglages["attente_demarrage_minimad"]
-        reste = max(0.0, attente - uptime_systeme()) if not simulation else 0.0
+        reste = max(0.0, attente - uptime_systeme()) if not simulation and not commun.MAC else 0.0
         self.pret_a = time.time() + reste
         if reste:
             self.noter("attente_demarrage", s=int(reste))
@@ -533,6 +555,9 @@ class Moteur:
                 threading.Thread(target=self.redemarrer_minimads, daemon=True).start()
             elif action == "eteindre":
                 self.eteindre()
+            elif action == "cle_minimad":
+                threading.Thread(target=self.installer_cle, args=(str(o.get("mot_de_passe") or "raspberry"),),
+                                 daemon=True).start()
             else:
                 self.noter("ordre_inconnu", logging.WARNING, a=repr(action))
 
@@ -557,12 +582,12 @@ class Moteur:
                                 f"{self.reglages['ssh_minimad']}@{m['ip']}", script],
                                capture_output=True, text=True, timeout=delai)
         except (OSError, subprocess.SubprocessError):
-            return False, "", textes.t(self.langue, "ssh_injoignable")
+            return False, "", textes.t(self.langue, "ssh_injoignable_mac" if commun.MAC else "ssh_injoignable")
         if r.returncode == 0:
             return True, r.stdout, None
         erreur = r.stderr.strip()
         if r.returncode == 255:
-            return False, "", textes.t(self.langue, "ssh_injoignable")
+            return False, "", textes.t(self.langue, "ssh_injoignable_mac" if commun.MAC else "ssh_injoignable")
         if r.returncode == 3:
             return False, "", textes.t(self.langue, "ssh_iptables")
         if "password" in erreur.lower() or "mot de passe" in erreur.lower():
@@ -647,7 +672,7 @@ class Moteur:
 
     def regler_heure(self, horodatage):
         texte = datetime.fromtimestamp(horodatage).strftime("%d/%m/%Y %H:%M:%S")
-        if self.simulation:
+        if self.simulation or commun.MAC:  # le Mac garde sa propre heure (réglée par macOS)
             return self.noter("heure_sim", t=texte)
         try:
             subprocess.run(["timedatectl", "set-ntp", "false"], timeout=5)
@@ -676,11 +701,50 @@ class Moteur:
             self.arret_initial_fait = False
             self.pret_a = time.time() + self.reglages["attente_demarrage_minimad"]
 
+    def installer_cle(self, mot_de_passe):
+        """Mac : autorise ce Mac sur le MiniMad (clé SSH), comme « sudo lumi cle-minimad » sur le Raspberry.
+        Le mot de passe sert une seule fois et n'est jamais enregistré."""
+        cle = os.path.expanduser("~/.ssh/id_ed25519")
+        try:
+            if not os.path.exists(cle):
+                os.makedirs(os.path.dirname(cle), mode=0o700, exist_ok=True)
+                subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", cle, "-C", "lumicalendar-mac"],
+                               check=True, capture_output=True, timeout=20)
+            with open(cle + ".pub", encoding="utf-8") as f:
+                publique = f.read().strip()
+        except (OSError, subprocess.SubprocessError) as erreur:
+            with self.verrou:
+                return self.noter("cle_ko", logging.WARNING, nom="SSH", err=erreur)
+        import tempfile
+        with tempfile.TemporaryDirectory() as dossier:
+            demande = os.path.join(dossier, "mdp.sh")
+            with open(demande, "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\nprintf "%s\\n" "$LUMI_MDP"\n')
+            os.chmod(demande, 0o700)
+            env = dict(os.environ, SSH_ASKPASS=demande, SSH_ASKPASS_REQUIRE="force", DISPLAY=":0", LUMI_MDP=mot_de_passe)
+            script = ("mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && "
+                      f"(grep -qF '{publique}' ~/.ssh/authorized_keys || echo '{publique}' >> ~/.ssh/authorized_keys) "
+                      "&& chmod 600 ~/.ssh/authorized_keys")
+            for m in list(self.reglages["minimads"]):
+                try:
+                    r = subprocess.run(["ssh", "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new",
+                                        "-o", "PreferredAuthentications=password,keyboard-interactive",
+                                        "-o", "NumberOfPasswordPrompts=1",
+                                        f"{self.reglages['ssh_minimad']}@{m['ip']}", script],
+                                       env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+                    ok, err = r.returncode == 0, r.stderr.strip()[-200:]
+                except (OSError, subprocess.SubprocessError) as erreur:
+                    ok, err = False, str(erreur)
+                if ok:
+                    ok, _, err = self.ssh(m, "true")
+                with self.verrou:
+                    self.noter("cle_ok" if ok else "cle_ko", logging.INFO if ok else logging.WARNING, nom=m["nom"], err=err)
+
     def eteindre(self):
         self.manuel = None
         self.envoyer("eteindre")
-        self.noter("extinction")
-        if not self.simulation:
+        self.noter("extinction_mac" if commun.MAC else "extinction")
+        if not self.simulation and not commun.MAC:  # sur Mac, seul le MiniMad s'éteint
             threading.Timer(5, lambda: subprocess.run(["systemctl", "poweroff"])).start()
 
     # -- surveillance et état -----------------------------------------------
@@ -707,7 +771,7 @@ class Moteur:
                 if self.mode_mac and not self.mode_mac.get("fin_en_cours"):
                     self.couper_artnet(surveillance=True)
                 self.systeme = lire_systeme()
-                if not self.simulation and time.time() - self.derniere_synchro_rtc > 3600:
+                if not self.simulation and not commun.MAC and time.time() - self.derniere_synchro_rtc > 3600:
                     self.derniere_synchro_rtc = time.time()
                     synchroniser_rtc()
                 time.sleep(20)
@@ -752,6 +816,7 @@ class Moteur:
             return {
                 "version": VERSION,
                 "simulation": self.simulation,
+                "plateforme": commun.PLATEFORME,
                 "horodatage": t,
                 "maintenant": maintenant.isoformat(timespec="seconds"),
                 "mode": mode,

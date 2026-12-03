@@ -3,9 +3,14 @@ import copy
 import json
 import os
 import re
+import sys
 import tempfile
 
 from .textes import t
+
+# "pi" (Raspberry, services systemd) ou "mac" (application LumiCalendar.app, horloge du Mac).
+PLATEFORME = os.environ.get("LUMI_PLATEFORME") or ("mac" if sys.platform == "darwin" else "pi")
+MAC = PLATEFORME == "mac"
 
 DOSSIER_DONNEES = os.environ.get("LUMI_DONNEES", "/var/lib/lumicalendar")
 DOSSIER_RUN = os.environ.get("LUMI_RUN", "/run/lumicalendar")

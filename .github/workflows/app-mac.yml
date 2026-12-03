@@ -1,0 +1,32 @@
+name: Application Mac
+
+on:
+  push:
+    paths: ["lumicalendar/**", "mac/**", ".github/workflows/app-mac.yml"]
+  workflow_dispatch:
+
+jobs:
+  construire:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python universal2 (python.org)
+        run: |
+          curl -sSLo python.pkg https://www.python.org/ftp/python/3.12.8/python-3.12.8-macos11.pkg
+          sudo installer -pkg python.pkg -target /
+          echo "PYTHON=/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12" >> "$GITHUB_ENV"
+      - name: Construire LumiCalendar.app
+        run: mac/construire.sh
+      - name: Vérifier l'app (interface, moteur, version Mac)
+        run: |
+          file mac/dist/LumiCalendar.app/Contents/MacOS/LumiCalendar
+          LUMI_SANS_FENETRE=1 mac/dist/LumiCalendar.app/Contents/MacOS/LumiCalendar > journal.txt 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/api/etat > etat.json && break; sleep 1; done
+          cat journal.txt
+          python3 -c "import json; e=json.load(open('etat.json')); print(e['plateforme'], e['mode'], e['systeme']); assert e['plateforme']=='mac' and e['moteur_actif'] and e['systeme']['veille_bloquee']"
+          curl -sf http://localhost:8080/ | grep -q TEXTES_MAC
+          mac/.venv/bin/python -c "import webview.platforms.cocoa; print('pywebview ok')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LumiCalendar-mac
+          path: mac/dist/LumiCalendar-mac.zip
