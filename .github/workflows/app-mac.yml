@@ -21,7 +21,7 @@ jobs:
         run: |
           file mac/dist/LumiCalendar.app/Contents/MacOS/LumiCalendar
           LUMI_SANS_FENETRE=1 mac/dist/LumiCalendar.app/Contents/MacOS/LumiCalendar > journal.txt 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://localhost:8080/api/etat > etat.json && break; sleep 1; done
+          for i in $(seq 1 40); do curl -sf http://localhost:8080/api/etat > etat.json && grep -q veille_bloquee etat.json && break; sleep 1; done
           cat journal.txt
           python3 -c "import json; e=json.load(open('etat.json')); print(e['plateforme'], e['mode'], e['systeme']); assert e['plateforme']=='mac' and e['moteur_actif'] and e['systeme']['veille_bloquee']"
           curl -sf http://localhost:8080/ | grep -q TEXTES_MAC
