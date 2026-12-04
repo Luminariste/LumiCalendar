@@ -22,9 +22,9 @@
       { index: 1, nom: "Oiseaux, version douce", duree: 240 },
     ],
     memoires: [
-      { id: "fort", nom: "Oiseaux fort", sequence: 0, volume: 1 },
-      { id: "doux", nom: "Oiseaux plus doux", sequence: 0, volume: 0.7 },
-      { id: "nuit", nom: "Version de nuit", sequence: 1, volume: 0.5 },
+      { id: "fort", nom: "Oiseaux fort", sequence: 0, volume: 1, mode_lecture: 3 },
+      { id: "doux", nom: "Oiseaux plus doux", sequence: 0, volume: 0.7, mode_lecture: 3 },
+      { id: "nuit", nom: "Version de nuit", sequence: 1, volume: 0.5, mode_lecture: 0 },
     ],
     attente_demarrage_minimad: 90, charger_a_chaque_boucle: false,
     commandes: {
@@ -34,11 +34,11 @@
     },
     ssh_minimad: "pi",
     plages: [
-      { id: "demo", nom: "Démo en cours", jours: [0, 1, 2, 3, 4, 5, 6], date: null, debut: hm(debutDemo), boucles: 12, pause: 0, memoire: "fort", mode_lecture: 3, active: true, eteint: false },
-      { id: "soir", nom: "Début de soirée", jours: [0, 1, 2, 3], date: null, debut: "20:00", boucles: 8, pause: 0, memoire: "fort", mode_lecture: 3, active: true, eteint: false },
-      { id: "tard", nom: "Après 21 h", jours: [0, 1, 2, 3], date: null, debut: "21:00", boucles: 17, pause: 0, memoire: "doux", mode_lecture: 3, active: true, eteint: false },
-      { id: "we", nom: "Week-end", jours: [4, 5, 6], date: null, debut: "18:00", boucles: 20, pause: 5, memoire: "nuit", mode_lecture: 0, active: false, eteint: false },
-      { id: "noel", nom: "Noël", jours: [], date: `${new Date().getFullYear()}-12-24`, debut: "17:30", boucles: 1, pause: 0, memoire: "fort", mode_lecture: 3, active: true, eteint: true },
+      { id: "demo", nom: "Démo en cours", jours: [0, 1, 2, 3, 4, 5, 6], date: null, debut: hm(debutDemo), boucles: 12, pause: 0, memoire: "fort", active: true, eteint: false },
+      { id: "soir", nom: "Début de soirée", jours: [0, 1, 2, 3], date: null, debut: "20:00", boucles: 8, pause: 0, memoire: "fort", active: true, eteint: false },
+      { id: "tard", nom: "Après 21 h", jours: [0, 1, 2, 3], date: null, debut: "21:00", boucles: 17, pause: 0, memoire: "doux", active: true, eteint: false },
+      { id: "we", nom: "Week-end", jours: [4, 5, 6], date: null, debut: "18:00", boucles: 20, pause: 5, memoire: "nuit", active: false, eteint: false },
+      { id: "noel", nom: "Noël", jours: [], date: `${new Date().getFullYear()}-12-24`, debut: "17:30", boucles: 1, pause: 0, memoire: "fort", active: true, eteint: true },
     ],
   };
   const MODES = { 0: { nom: "Play media in loop", seul: true, liste: false }, 1: { nom: "Repeat media list", seul: true, liste: true },
@@ -96,6 +96,7 @@
   let retour = {};
   const seq = i => R.sequences.find(s => s.index === i);
   const mem = id => R.memoires.find(m => m.id === id);
+  const modeDe = p => (mem(p.memoire) || {}).mode_lecture ?? 3;
   const dureeBoucle = (memId, mode) => MODES[mode]?.liste ? R.sequences.reduce((t, x) => t + x.duree, 0) : (seq((mem(memId) || {}).sequence) || { duree: 0 }).duree;
 
   function fenetres(jour) {
@@ -105,7 +106,7 @@
     return retenues.filter(p => !p.eteint).map(p => {
       const [h1, m1] = p.debut.split(":").map(Number), n = p.boucles;
       const debut = new Date(jour.getFullYear(), jour.getMonth(), jour.getDate(), h1, m1);
-      const fin = new Date(debut.getTime() + (dureeBoucle(p.memoire, p.mode_lecture) * n + (n - 1) * (p.pause || 0)) * 1000);
+      const fin = new Date(debut.getTime() + (dureeBoucle(p.memoire, modeDe(p)) * n + (n - 1) * (p.pause || 0)) * 1000);
       return { debut, fin, plage: p };
     }).sort((a, b) => a.debut - b.debut);
   }
@@ -178,14 +179,14 @@
       if (!plageEnCours || plageEnCours.cle !== cle) {
         plageEnCours = { cle, boucles: p.boucles, jouees: 0, terminee: false, lancee: false, origine: f.debut.getTime() / 1000, attente: null };
         chargee = null;
-        appliquerMode(p.mode_lecture);
+        appliquerMode(modeDe(p));
         if (ts - plageEnCours.origine > TOLERANCE) noter("reprise_plage", { nom: p.nom });
       }
       const pc = plageEnCours;
       pc.boucles = p.boucles;
       if (pc.terminee) return;
       // Grille fixe : les boucles partent à début + n × (durée + pause), jamais entre deux.
-      const duree = dureeBoucle(p.memoire, p.mode_lecture), cycle = duree + (p.pause || 0), ecoule = ts - pc.origine;
+      const duree = dureeBoucle(p.memoire, modeDe(p)), cycle = duree + (p.pause || 0), ecoule = ts - pc.origine;
       let n = cycle > 0 ? Math.floor(ecoule / cycle) : 0;
       if (ecoule - n * cycle > TOLERANCE) n += 1;
       if (n >= pc.boucles) { pc.terminee = true; pc.attente = null; return stoppe ? noter("fin_plage_stop", { nom: p.nom }) : arreter("stop_fin_plage", { nom: p.nom }); }
@@ -199,8 +200,8 @@
         }
         pc.depart_prevu = depart; return;
       }
-      const auto = MODES[p.mode_lecture].seul && pc.lancee && pc.derniere === n - 1;
-      appliquerMode(p.mode_lecture);
+      const auto = MODES[modeDe(p)].seul && pc.lancee && pc.derniere === n - 1;
+      appliquerMode(modeDe(p));
       Object.assign(pc, { jouees: n + 1, lancee: true, derniere: n, attente: null, depart_prevu: null });
       return lancer(m, "planning", p.pause || 0, n + 1, pc.boucles, auto, duree);
     }
@@ -209,7 +210,7 @@
 
   function prochainDepart(f, ts) {
     const p = f.plage, pc = plageEnCours && plageEnCours.cle === iso(f.debut) ? plageEnCours : null;
-    const origine = pc ? pc.origine : f.debut.getTime() / 1000, cycle = dureeBoucle(p.memoire, p.mode_lecture) + (p.pause || 0);
+    const origine = pc ? pc.origine : f.debut.getTime() / 1000, cycle = dureeBoucle(p.memoire, modeDe(p)) + (p.pause || 0);
     if (cycle <= 0) return null;
     const ecoule = ts - origine; let n = Math.floor(ecoule / cycle); if (ecoule - n * cycle > TOLERANCE) n += 1;
     return n >= p.boucles ? null : { n: n + 1, total: p.boucles, depart: origine + n * cycle };
@@ -217,7 +218,7 @@
   function etat() {
     const t = new Date(), ts = t.getTime() / 1000, f = fenetreActive(t), p = prochaine(t), pc = plageEnCours;
     const plage = x => x && { debut: iso(x.debut), fin: iso(x.fin), nom: x.plage.nom, memoire: x.plage.memoire,
-      nom_memoire: (mem(x.plage.memoire) || {}).nom, mode_lecture: x.plage.mode_lecture, boucles: x.plage.boucles };
+      nom_memoire: (mem(x.plage.memoire) || {}).nom, mode_lecture: modeDe(x.plage), boucles: x.plage.boucles };
     const modeEtat = modeMac ? "mode_mac" : pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
@@ -292,7 +293,7 @@
     const f = fenetreActive(new Date()), pc = plageEnCours;
     evenements.length = 0; noter("demarre");
     if (!f || !pc || pc.attente == null || pc.attente < 1) return;
-    const p = f.plage, n = pc.attente - 1, duree = dureeBoucle(p.memoire, p.mode_lecture), d = pc.origine + n * (duree + (p.pause || 0));
+    const p = f.plage, n = pc.attente - 1, duree = dureeBoucle(p.memoire, modeDe(p)), d = pc.origine + n * (duree + (p.pause || 0));
     stoppe = false;
     lancer(mem(p.memoire), "planning", p.pause || 0, n + 1, pc.boucles, false, duree);
     boucle.debut = d; boucle.fin = d + duree;

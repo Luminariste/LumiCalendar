@@ -3,7 +3,7 @@
 Planning et pilotage d'un **MiniMad Light** (garageCube) depuis un Raspberry Pi, pour les œuvres lumière et son de Luminariste.
 
 - **Mémoires** : une mémoire = une séquence du MiniMad + un niveau audio. Plusieurs mémoires peuvent pointer vers la même séquence (ex. « Oiseaux fort » de 20 h à 21 h, puis « Oiseaux doux » à 70 %).
-- Plages par jour ou par date : heure de début, mémoire, mode de lecture du MiniMad, nombre de boucles, pause entre boucles. L'heure de fin prévue est calculée et affichée. Chaque plage s'active ou se désactive d'un geste sur la page Planning.
+- Plages par jour ou par date : heure de début, mémoire (séquence, volume, mode de lecture du MiniMad), nombre de boucles, pause entre boucles. L'heure de fin prévue est calculée et affichée. Chaque plage s'active ou se désactive d'un geste sur la page Planning.
 - **Ne coupe jamais une boucle** : après la dernière boucle, il met le MiniMad en Stop (retour au début de la séquence, qui est noir, puis pause).
 - Commande manuelle simple : **Play, Pause, Stop** et volume. Play joue la mémoire choisie en boucle jusqu'au Stop, avant le planning.
 - Le volume de la mémoire est envoyé une seule fois au lancement, seulement s'il change. La luminosité n'est jamais touchée (toujours à fond).
@@ -107,7 +107,7 @@ Sur site, l'interface est à **http://192.168.0.150** depuis le wifi de l'instal
 - Chaque séquence commence et finit par du noir, avec ses fondus intégrés (lumière et son). Pas besoin de séquence noire à part.
 - **Stop** = `/replay` puis `/pause` : le MiniMad revient sur le noir du début et attend. Le Play suivant (`/play`) repart proprement, au bon moment.
 - Mesure la durée exacte de chaque séquence et saisis-la dans **Mémoires → Séquences du MiniMad** : elle sert à compter les boucles et à calculer la fin.
-- LumiCalendar n'envoie pas de rampes OSC : chaque changement de volume ou de mode écrit sur la carte SD du MiniMad. Il n'envoie donc un volume ou un mode que s'il change.
+- LumiCalendar n'envoie pas de rampes OSC : chaque changement de volume ou de mode écrit sur la carte SD du MiniMad. Il n'envoie donc un volume que s'il change. Le mode de lecture, lui, part avant chaque lancement.
 
 ### Modes de lecture
 
@@ -121,7 +121,7 @@ Ce sont les 5 modes « Playback mode » de MadMapper, dans l'ordre de la liste (
 | 3 | Play media once and blackout |
 | 4 | Play media once and freeze |
 
-Le MiniMad garde le dernier mode reçu : chaque plage dit son mode, et LumiCalendar ne l'envoie à son début que s'il est différent du dernier envoyé (c'est une écriture sur la carte SD). Dans État, la carte Commande a aussi un choix de mode : Play lance la mémoire en boucle jusqu'au Stop (modes 0, 1, 2) ou une seule fois puis Stop (modes 3, 4). Pour le comptage, LumiCalendar relance chaque boucle (`/replay`) en modes 3 et 4, et laisse le MiniMad enchaîner seul en modes 0, 1 et 2 ; en modes 1 et 2, une boucle = toute la liste.
+Chaque mémoire a son mode de lecture. LumiCalendar l'envoie au MiniMad avant chaque lancement. Dans État, la carte Commande reprend le mode de la mémoire choisie, modifiable avant Play : Play lance la mémoire en boucle jusqu'au Stop (modes 0, 1, 2) ou une seule fois puis Stop (modes 3, 4). Pour le comptage, LumiCalendar relance chaque boucle (`/replay`) en modes 3 et 4, et laisse le MiniMad enchaîner seul en modes 0, 1 et 2 ; en modes 1 et 2, une boucle = toute la liste.
 
 ### Heures de départ des boucles
 
@@ -182,7 +182,7 @@ Tout ce qui en dépend se règle dans l'interface, sans toucher au code :
 | Test | Réglage concerné |
 |---|---|
 | `/media_index` lance-t-il la lecture tout de suite ? `/replay` relance-t-il après la fin ? | Réglages → « Recharger la séquence à chaque boucle », ou Avancé |
-| `/playback_mode/N` suit-il bien l'ordre de la liste MadMapper ? | Plage → mode de lecture |
+| `/playback_mode/N` suit-il bien l'ordre de la liste MadMapper ? | Mémoire → mode de lecture |
 | Combien de temps met le MiniMad à démarrer ? | Réglages → Attente au démarrage (90 s par défaut) |
 | La fin de boucle laisse-t-elle un trou ou se chevauche-t-elle ? | Mémoires → durée de la séquence, plage → pause entre boucles |
 | `/replay` puis `/pause` donne-t-il bien un noir propre ? | Réglages → Avancé (commande « stop ») |

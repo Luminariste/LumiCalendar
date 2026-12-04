@@ -309,19 +309,22 @@ class Moteur:
 
     # -- lecture ----------------------------------------------------------
     def appliquer_mode(self, index):
-        """Le MiniMad garde le dernier mode reçu : on ne l'envoie que s'il change."""
-        if index is None or self.niveaux.get("mode_lecture") == index:
+        """Envoyé avant chaque lancement, même s'il n'a pas changé : le MiniMad peut être revenu au mode
+        de son export (redémarrage, nouvel export depuis MadMapper)."""
+        if index is None:
             return
         self.envoyer("mode_lecture", index=index)
-        self.enregistrer_niveau("mode_lecture", index)
-        self.noter("mode_envoye", mode=f"{index} · {commun.MODES_LECTURE[index]['nom']}")
+        if self.niveaux.get("mode_lecture") != index:
+            self.enregistrer_niveau("mode_lecture", index)
+            self.noter("mode_envoye", mode=f"{index} · {commun.MODES_LECTURE[index]['nom']}")
 
     def mode_actuel(self):
         """Dernier mode envoyé au MiniMad (None si inconnu)."""
         index = self.niveaux.get("mode_lecture")
         return commun.MODES_LECTURE.get(index) if index is not None else None
 
-    def lancer(self, mem, origine, pause=0.0, numero=None, total=None, relance_auto=False, duree=None, debut=None):
+    def lancer(self, mem, origine, pause=0.0, numero=None, total=None, relance_auto=False, duree=None, debut=None,
+               mode=None):
         # debut : heure prévue sur la grille de la plage. La boucle suivante se cale dessus, sinon le
         # petit retard de chaque départ (jusqu'à 0,5 s) s'additionnerait et finirait par faire sauter une boucle.
         # Au plus 1 s rattrapée : la fin de la séquence (noir) n'est jamais raccourcie davantage.
@@ -330,6 +333,7 @@ class Moteur:
             maintenant = max(min(maintenant, debut), maintenant - 1.0)
         seq = planning.sequence(self.reglages, mem["sequence"])
         if not relance_auto:  # quand le MiniMad boucle seul, on ne fait que compter
+            self.appliquer_mode(mode)
             self.appliquer_volume(mem)
             if self.sequence_chargee != seq["index"] or self.reglages["charger_a_chaque_boucle"]:
                 self.envoyer("charger", index=seq["index"])
@@ -400,16 +404,18 @@ class Moteur:
                 if mem and planning.sequence(self.reglages, mem["sequence"]):
                     # Mode du MiniMad = dernier envoyé. Modes 3 et 4 : une seule fois, puis Stop.
                     # Modes 0, 1 et 2 : le MiniMad boucle seul, on compte sans relancer.
-                    m = self.mode_actuel()
-                    index_mode = self.niveaux.get("mode_lecture")
-                    if self.manuel.get("lance") and m and not m["seul"]:
+                    index_mode = self.manuel.get("mode")
+                    if index_mode not in commun.MODES_LECTURE:
+                        index_mode = mem.get("mode_lecture", 3)
+                    m = commun.MODES_LECTURE[index_mode]
+                    if self.manuel.get("lance") and not m["seul"]:
                         self.manuel = None
                         return self.arreter("fin_une_fois", nom=mem["nom"])
                     precedent = commun.MODES_LECTURE.get(self.manuel.get("mode_lance"))
-                    auto = bool(m and m["seul"] and self.manuel.get("lance") and precedent and precedent["seul"])
+                    auto = bool(m["seul"] and self.manuel.get("lance") and precedent and precedent["seul"])
                     self.manuel["lance"] = True
                     self.manuel["mode_lance"] = index_mode
-                    return self.lancer(mem, "manuel", relance_auto=auto,
+                    return self.lancer(mem, "manuel", relance_auto=auto, mode=index_mode,
                                        duree=planning.duree_boucle(self.reglages, mem["id"], index_mode))
                 self.manuel = None
 
@@ -441,7 +447,6 @@ class Moteur:
             pc = self.plage_en_cours = {"cle": cle, "boucles": p["boucles"], "jouees": 0, "terminee": False,
                                         "lancee": False, "origine": fenetre["debut"].timestamp()}
             self.sequence_chargee = None
-            self.appliquer_mode(p.get("mode_lecture"))
             if t - pc["origine"] > self.TOLERANCE:
                 self.noter("reprise_plage", nom=p.get("nom"))
         pc["boucles"] = p["boucles"]  # nombre modifié pendant la plage
@@ -478,9 +483,9 @@ class Moteur:
         # Le MiniMad enchaîne seul seulement si la boucle précédente vient de se finir sans interruption.
         auto = (planning.mode_plage(self.reglages, p)["seul"] and pc.get("lancee", False)
                 and pc.get("derniere") == n - 1)
-        self.appliquer_mode(p.get("mode_lecture"))  # au cas où un Play manuel l'a changé
         pc.update(jouees=n + 1, lancee=True, derniere=n, attente=None, depart_prevu=None)
-        return self.lancer(mem, "planning", p.get("pause", 0), n + 1, pc["boucles"], auto, duree, debut=depart)
+        return self.lancer(mem, "planning", p.get("pause", 0), n + 1, pc["boucles"], auto, duree, debut=depart,
+                           mode=mem.get("mode_lecture", 3))
 
     def prochain_depart(self, fenetre, t):
         """Heure de la prochaine boucle sur la grille de la plage (ce que ferait « Reprendre à l'heure prévue »)."""
@@ -548,16 +553,16 @@ class Moteur:
                 if mode not in commun.MODES_LECTURE:
                     mode = None
                 if self.boucle and self.boucle.get("memoire") == mem["id"] and not self.pause_depuis:
-                    # Même mémoire déjà en cours : on ne la coupe pas. Le nouveau mode vaut dès la fin de cette boucle.
-                    mode_avant = self.niveaux.get("mode_lecture")
-                    self.appliquer_mode(mode)
+                    # Même mémoire déjà en cours : on ne la coupe pas. Le mode choisi vaut dès la fin de cette boucle.
                     if self.boucle["origine"] == "planning":
-                        self.manuel = {"memoire": mem["id"], "lance": True, "mode_lance": mode_avant}
+                        self.manuel = {"memoire": mem["id"], "lance": True, "mode": mode,
+                                       "mode_lance": self.niveaux.get("mode_lecture")}
                         self.boucle["origine"] = "manuel"
                         return self.noter("continue_manuel")
+                    if self.manuel:
+                        self.manuel["mode"] = mode
                     return
-                self.appliquer_mode(mode)
-                self.manuel = {"memoire": mem["id"], "lance": False}
+                self.manuel = {"memoire": mem["id"], "lance": False, "mode": mode}
                 self.suspendu_jusqua = None
                 self.pret_a = min(self.pret_a, t)
                 self.boucle = None
@@ -1006,7 +1011,7 @@ class Moteur:
                 mem = planning.memoire(self.reglages, f["plage"].get("memoire")) or {}
                 return {"debut": f["debut"].isoformat(), "fin": f["fin"].isoformat(),
                         "nom": f["plage"].get("nom"), "memoire": f["plage"].get("memoire"),
-                        "nom_memoire": mem.get("nom"), "mode_lecture": f["plage"].get("mode_lecture"),
+                        "nom_memoire": mem.get("nom"), "mode_lecture": mem.get("mode_lecture"),
                         "boucles": f["plage"].get("boucles")}
 
             boucle = None

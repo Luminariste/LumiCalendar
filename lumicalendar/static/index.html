@@ -425,7 +425,6 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     <label class="case" style="margin-top:10px"><input type="checkbox" id="pEteint"> <span data-t="eteint_journee"></span></label></div>
   <div id="pBlocLecture">
     <label for="pMemoire" data-t="memoire"></label><select id="pMemoire"></select>
-    <label for="pMode" data-t="mode_lecture"></label><select id="pMode"></select>
     <div class="deux">
       <div><label for="pDebut" data-t="debut"></label><input id="pDebut" type="time" class="num"></div>
       <div><label for="pPause" data-t="pause_boucles"></label><input id="pPause" type="number" min="0" step="0.1" inputmode="decimal" class="num"></div>
@@ -727,7 +726,8 @@ const seqDe = i => R?.sequences.find(s=>s.index===i);
 const memDe = id => R?.memoires.find(m=>m.id===id);
 const memNom = id => (memDe(id)||{}).nom || "–";
 const modeTexte = i => i==null ? "–" : `${i} · ${MODES[i]?.nom||"?"}`;
-function dureeBoucle(memId, mode){
+const memMode = id => memDe(id)?.mode_lecture ?? 3;
+function dureeBoucle(memId, mode=memMode(memId)){
   if(MODES[mode]?.liste)return R.sequences.reduce((x,s)=>x+(+s.duree||0),0);
   const m=memDe(memId);return m?((seqDe(m.sequence)||{}).duree||0):0;
 }
@@ -773,7 +773,6 @@ function afficherEtat(){
   const [cle,couleur]=modes[E.mode]||[E.mode,""];
   $("#texteMode").textContent=t(cle);$("#pastilleMode").className="pastille "+couleur;
   let detail="";
-  if(!modeChoisi&&E.niveaux?.mode_lecture!=null){$("#cMode").value=String(E.niveaux.mode_lecture);modeChoisi=true;}
   const mac=E.mode_mac;
   $("#macOff").hidden=!!mac;$("#macOn").hidden=!mac;
   ["#btPlay","#btPause","#btStop"].forEach(x=>$(x).disabled=!!mac||!!E.passif);
@@ -825,9 +824,9 @@ function afficherEtat(){
 $("#btSync").onclick=()=>ordre({action:"etat_minimad"},t("demande_envoyee"));
 $("#btReprendre").onclick=()=>ordre({action:"reprendre"},t("planning_repris"));
 $("#btReprendreMaintenant").onclick=()=>ordre({action:"reprendre",maintenant:true},t("planning_repris"));
-let modeChoisi=false;
-$("#cMode").addEventListener("change",()=>{modeChoisi=true;});
-$("#btPlay").onclick=()=>{volApercu=null;modeChoisi=true;ordre({action:"play",memoire:$("#cMemoire").value,mode:+$("#cMode").value},"Play");};
+
+
+$("#btPlay").onclick=()=>{volApercu=null;ordre({action:"play",memoire:$("#cMemoire").value,mode:+$("#cMode").value},"Play");};
 $("#btPause").onclick=()=>ordre({action:"pause"},"Pause");
 $("#btMac").onclick=async()=>{if(E?.boucle?.en_cours&&!await demander(t("mac_q")))return;ordre({action:"mode_mac"},t("mac_envoye"));};
 $("#btMacFin").onclick=()=>ordre({action:"mode_mac_fin"},t("mac_rendu"));
@@ -845,7 +844,7 @@ function afficherVolume(){
   info.hidden=true;
   if(!glisse&&actuel!=null){$("#cVolume").value=Math.round(actuel*100);$("#cVolumeTexte").textContent=pct(actuel);}
 }
-$("#cMemoire").addEventListener("change",()=>{const m=memDe($("#cMemoire").value);volApercu=m?m.volume:null;afficherVolume();});
+$("#cMemoire").addEventListener("change",()=>{const m=memDe($("#cMemoire").value);volApercu=m?m.volume:null;afficherVolume();$("#cMode").value=String(memMode($("#cMemoire").value));});
 $("#cVolume").addEventListener("input",()=>{volApercu=null;$("#volInfo").hidden=true;glisse=true;$("#cVolumeTexte").textContent=$("#cVolume").value+" %";});
 $("#cVolume").addEventListener("change",()=>{glisse=false;ordre({action:"volume",valeur:$("#cVolume").value/100},t("volume_envoye",{v:$("#cVolume").value}));});
 $$("[data-pas]").forEach(b=>b.onclick=()=>{volApercu=null;$("#volInfo").hidden=true;const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100},t("volume_envoye",{v:c.value}));});
@@ -897,9 +896,9 @@ function afficherPlanning(){
       (p.jours.length===7?t("tous_les_jours"):p.jours.length?p.jours.map(j=>jn[j].slice(0,3)).join(" · "):t("aucun_jour"));
     const mem=memDe(p.memoire);
     const corps=p.eteint?`<div class="horaire">${h(t("eteint"))}</div>`:
-      `<div class="horaire">${p.debut} → ${texteHeure(finPrevue(p.debut,p.boucles,p.pause||0,dureeBoucle(p.memoire,p.mode_lecture)))}</div>
+      `<div class="horaire">${p.debut} → ${texteHeure(finPrevue(p.debut,p.boucles,p.pause||0,dureeBoucle(p.memoire)))}</div>
        <div class="doux">${h(p.boucles>1?t("boucles_n",{n:p.boucles}):t("boucle_1"))}${p.pause?" · "+h(t("pause_s",{s:p.pause})):""} · ${h(mem?mem.nom+" · "+pct(mem.volume):"–")}</div>
-       <div class="doux">${h(modeTexte(p.mode_lecture))}</div>`;
+       <div class="doux">${h(modeTexte(memMode(p.memoire)))}</div>`;
     const on=p.active!==false;
     return `<div class="carte plage ${on?"":"inactive"}" data-id="${h(p.id)}" tabindex="0" role="button"><div class="titre"><span>${h(p.nom||t("plage"))}</span><span class="etiquette">${h(quand)}</span></div>${corps}
       <div class="pied"><button class="interrupteur" role="switch" aria-checked="${on}" data-bascule="${h(p.id)}"><i></i><span>${h(on?t("active"):t("desactivee"))}</span></button></div></div>`;
@@ -917,27 +916,25 @@ function ouvrirPlage(p,nouvelle){
   $("#pDate").value=p.date||"";$("#pEteint").checked=!!p.eteint;
   $("#pDebut").value=p.debut||"17:30";$("#pBoucles").value=p.boucles||1;$("#pPause").value=p.pause||0;
   optionsMemoires($("#pMemoire"),p.memoire??R.memoires[0]?.id);
-  optionsModes($("#pMode"),p.mode_lecture);
   $("#pActive").checked=p.active!==false;majActive();$("#pSupprimer").hidden=!!nouvelle;
   majPlageForm();$("#modalePlage").classList.add("visible");
 }
 function majPlageForm(){
   $("#pBlocLecture").hidden=$("#pEteint").checked&&!$("#pBlocDate").hidden;
-  const mode=+$("#pMode").value, db=dureeBoucle($("#pMemoire").value,mode), n=Math.max(1,+$("#pBoucles").value||1), pause=+$("#pPause").value||0;
+  const mode=memMode($("#pMemoire").value), db=dureeBoucle($("#pMemoire").value), n=Math.max(1,+$("#pBoucles").value||1), pause=+$("#pPause").value||0;
   $("#pFinPrevue").innerHTML=db?`${h(t("fin_prevue"))} <b class="num">${texteHeure(finPrevue($("#pDebut").value,n,pause,db))}</b><br><span class="doux">${n} × ${duree(db)}${MODES[mode].liste?" "+h(t("toute_liste")):""}${pause?" "+h(t("pauses_de",{s:pause})):""}</span>`:h(t("choisis_memoire"));
 }
-["#pEteint","#pDebut","#pBoucles","#pPause","#pMemoire","#pMode"].forEach(s=>{$(s).addEventListener("input",majPlageForm);$(s).addEventListener("change",majPlageForm);});
+["#pEteint","#pDebut","#pBoucles","#pPause","#pMemoire"].forEach(s=>{$(s).addEventListener("input",majPlageForm);$(s).addEventListener("change",majPlageForm);});
 function majActive(){$("#pActiveTexte").textContent=$("#pActive").checked?t("active"):t("desactivee");}
 $("#pActive").addEventListener("change",majActive);
 $("#pMoins").onclick=()=>{$("#pBoucles").value=Math.max(1,(+$("#pBoucles").value||1)-1);majPlageForm();};
 $("#pPlus").onclick=()=>{$("#pBoucles").value=(+$("#pBoucles").value||0)+1;majPlageForm();};
 const nouvelId=()=>Math.random().toString(36).slice(2,10);
-const modeParDefaut=()=>E?.niveaux?.mode_lecture??3;
-$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("soiree"),jours:[0,1,2,3,4],date:null,debut:"17:30",boucles:10,pause:0,memoire:R.memoires[0]?.id,mode_lecture:modeParDefaut(),active:true},true);
-$("#btAjoutDate").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("inauguration"),jours:[],date:"",debut:"18:00",boucles:5,pause:0,memoire:R.memoires[0]?.id,mode_lecture:modeParDefaut(),active:true},true);
+$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("soiree"),jours:[0,1,2,3,4],date:null,debut:"17:30",boucles:10,pause:0,memoire:R.memoires[0]?.id,active:true},true);
+$("#btAjoutDate").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("inauguration"),jours:[],date:"",debut:"18:00",boucles:5,pause:0,memoire:R.memoires[0]?.id,active:true},true);
 $("#pValider").onclick=()=>{
   const {p,nouvelle}=plageEditee, datee=!$("#pBlocDate").hidden;
-  const q={...p,memoire:$("#pMemoire").value,mode_lecture:+$("#pMode").value,nom:$("#pNom").value.trim()||t("plage"),active:$("#pActive").checked,
+  const q={...p,memoire:$("#pMemoire").value,nom:$("#pNom").value.trim()||t("plage"),active:$("#pActive").checked,
     jours:datee?[]:$$("#pJours input").filter(c=>c.checked).map(c=>+c.value),date:datee?$("#pDate").value:null,
     eteint:datee&&$("#pEteint").checked,debut:$("#pDebut").value,boucles:Math.max(1,Math.round(+$("#pBoucles").value||1)),
     pause:Math.max(0,+$("#pPause").value||0)};
@@ -957,9 +954,11 @@ function afficherMemoires(){
     <label style="margin-top:0">${h(t("nom"))}</label><input data-m="${i}" data-c="nom" value="${h(m.nom)}">
     <div class="deux" style="grid-template-columns:1fr 110px"><div><label>${h(t("sequence"))}</label><select data-m="${i}" data-c="sequence">${optSeq(m.sequence)}</select></div>
     <div><label>${h(t("volume_pct"))}</label><input type="number" min="0" max="100" inputmode="numeric" class="num" data-m="${i}" data-c="volume" value="${Math.round((m.volume??1)*100)}"></div></div>
+    <label>${h(t("mode_lecture"))}</label><select data-m="${i}" data-c="mode_lecture">${Object.keys(MODES).map(k=>`<option value="${k}" ${+k===(m.mode_lecture??3)?"selected":""}>${h(modeTexte(+k))}</option>`).join("")}</select>
     <div class="boutons" style="justify-content:flex-end"><button class="b petit danger" data-suppr-m="${i}">${h(t("supprimer"))}</button></div></div>`).join("");
   $$("#listeMemoires [data-m]").forEach(inp=>inp.oninput=inp.onchange=()=>{const m=R.memoires[+inp.dataset.m],c=inp.dataset.c,v=inp.value;
-    if(c==="nom")m.nom=v;else if(c==="volume")m.volume=Math.max(0,Math.min(100,+v||0))/100;else m.sequence=+v;modifie();afficherPlanning();remplirCommande();});
+    if(c==="nom")m.nom=v;else if(c==="volume")m.volume=Math.max(0,Math.min(100,+v||0))/100;else if(c==="mode_lecture")m.mode_lecture=+v;else m.sequence=+v;
+    modifie();afficherPlanning();remplirCommande(c==="mode_lecture");});
   $$("[data-suppr-m]").forEach(b=>b.onclick=()=>{const m=R.memoires[+b.dataset.supprM];if(R.plages.some(p=>p.memoire===m.id&&!p.eteint))return toast(t("memoire_utilisee"),true);
     R.memoires.splice(+b.dataset.supprM,1);afficherMemoires();modifie();});
   $("#listeSequences").innerHTML=R.sequences.map((s,i)=>`<div class="carte secondaire">
@@ -975,10 +974,10 @@ function afficherMemoires(){
     R.sequences.splice(+b.dataset.supprS,1);afficherMemoires();modifie();});
   remplirCommande();
 }
-function remplirCommande(){const v=$("#cMemoire").value;optionsMemoires($("#cMemoire"),v&&memDe(v)?v:R.memoires[0]?.id);
-  const m=$("#cMode").value;optionsModes($("#cMode"),m!==""?+m:(E?.niveaux?.mode_lecture??3));}
+function remplirCommande(suivreMemoire){const v=$("#cMemoire").value;optionsMemoires($("#cMemoire"),v&&memDe(v)?v:R.memoires[0]?.id);
+  const m=$("#cMode").value;optionsModes($("#cMode"),m!==""&&!suivreMemoire?+m:memMode($("#cMemoire").value));}
 $("#btAjoutMem").onclick=()=>{const s=R.sequences[0];if(!s)return toast(t("sequence_utilisee"),true);
-  R.memoires.push({id:nouvelId(),nom:t("nouvelle_memoire",{n:R.memoires.length+1}),sequence:s.index,volume:1});afficherMemoires();modifie();};
+  R.memoires.push({id:nouvelId(),nom:t("nouvelle_memoire",{n:R.memoires.length+1}),sequence:s.index,volume:1,mode_lecture:3});afficherMemoires();modifie();};
 $("#btAjoutSeq").onclick=()=>{const idx=R.sequences.length?Math.max(...R.sequences.map(s=>s.index))+1:0;R.sequences.push({index:idx,nom:t("sequence")+" "+idx,duree:60});afficherMemoires();modifie();};
 
 // réglages

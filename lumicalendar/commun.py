@@ -47,7 +47,7 @@ REGLAGES_DEFAUT = {
     # Mémoires : une séquence + un niveau audio. Les plages et le Play pointent vers une mémoire.
     # La luminosité n'est jamais envoyée (toujours à fond).
     "memoires": [
-        {"id": "m0", "nom": "Soirée", "sequence": 0, "volume": 1.0},
+        {"id": "m0", "nom": "Soirée", "sequence": 0, "volume": 1.0, "mode_lecture": 3},
     ],
     "attente_demarrage_minimad": 90,
     "charger_a_chaque_boucle": False,
@@ -75,7 +75,6 @@ REGLAGES_DEFAUT = {
             "boucles": 39,
             "pause": 0,
             "memoire": "m0",
-            "mode_lecture": 3,
             "active": True,
             "eteint": False,
         }
@@ -139,6 +138,12 @@ def completer(reglages):
                 p["memoire"] = f"m{p['sequence']}"
             if p.get("mode_lecture") is None:
                 p["mode_lecture"] = reglages.get("mode_export", 3)
+    # v2.6 : le mode de lecture est dans la mémoire (avant : dans la plage).
+    for m in reglages.get("memoires", []):
+        if m.get("mode_lecture") is None:
+            modes = [p.get("mode_lecture") for p in reglages.get("plages", [])
+                     if p.get("memoire") == m.get("id") and p.get("mode_lecture") is not None]
+            m["mode_lecture"] = modes[0] if modes else 3
     resultat = copy.deepcopy(REGLAGES_DEFAUT)
     for cle, valeur in reglages.items():
         if cle == "commandes" and isinstance(valeur, dict):
@@ -200,6 +205,9 @@ def valider(reglages):
         if m.get("sequence") not in index_vus:
             raise ErreurReglages(t(L, "err_memoire_sequence", nom=m["nom"]))
         _nombre(L, m.get("volume"), t(L, "champ_volume", nom=m["nom"]), 0, 1)
+        m.setdefault("mode_lecture", 3)
+        if m["mode_lecture"] not in MODES_LECTURE:
+            raise ErreurReglages(t(L, "err_memoire_mode", nom=m["nom"]))
     _nombre(L, r["attente_demarrage_minimad"], t(L, "champ_attente"), 0, 600)
     for p in r["plages"]:
         nom = p.get("nom")
@@ -210,10 +218,7 @@ def valider(reglages):
             p["pause"] = _nombre(L, p.get("pause", 0), t(L, "champ_pause", nom=nom), 0, 3600)
             if p.get("memoire") not in ids:
                 raise ErreurReglages(t(L, "err_plage_memoire", nom=nom))
-            p.setdefault("mode_lecture", 3)
-            if p["mode_lecture"] not in MODES_LECTURE:
-                raise ErreurReglages(t(L, "err_plage_mode", nom=nom))
-        for cle in ("fin", "fin_mode", "sequence"):
+        for cle in ("fin", "fin_mode", "sequence", "mode_lecture"):
             p.pop(cle, None)
         if p.get("date"):
             if not DATE.match(str(p["date"])):
