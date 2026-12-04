@@ -33,8 +33,14 @@ TEXTES = {
     "fin_plage_stop": ("Fin de la plage « {nom} » : plus de boucle prévue.", "End of time slot “{nom}”: no loop left."),
     "stop_fin": ("Stop : fin de plage, dernière boucle terminée.", "Stop: end of time slot, last loop finished."),
     "stop_interface": ("Stop demandé depuis l'interface.", "Stop requested from the interface."),
-    "stop_suspendu": ("Stop demandé depuis l'interface : plage suspendue jusqu'à {h}.",
+    "stop_interface_suspendu": ("Stop demandé depuis l'interface : plage suspendue jusqu'à {h}.",
                       "Stop requested from the interface: time slot suspended until {h}."),
+    "stop_fin_boucle_prevu": ("Stop prévu à la fin de la boucle « {nom} » ({h}).",
+                              "Stop planned at the end of the loop “{nom}” ({h})."),
+    "stop_fin_boucle_annule": ("Arrêt en fin de boucle annulé.", "Stop at end of loop cancelled."),
+    "stop_fin_boucle": ("Stop : boucle « {nom} » terminée.", "Stop: loop “{nom}” finished."),
+    "stop_fin_boucle_suspendu": ("Stop : boucle « {nom} » terminée, plage suspendue jusqu'à {h}.",
+                                 "Stop: loop “{nom}” finished, time slot suspended until {h}."),
     "reprise_plage": ("Reprise de la plage « {nom} » en cours.", "Resuming time slot “{nom}” in progress."),
     "reprise_pause": ("Play : reprise après la pause.", "Play: resumed after pause."),
     "fin_une_fois": ("Stop : « {nom} » jouée une fois.", "Stop: “{nom}” played once."),
@@ -133,6 +139,14 @@ TEXTES = {
     "champ_attente": ("L'attente au démarrage", "The startup wait"),
     "champ_boucles": ("Le nombre de boucles de « {nom} »", "The number of loops of “{nom}”"),
     "champ_pause": ("La pause de « {nom} »", "The pause of “{nom}”"),
+    # mode régisseur (interface web)
+    "err_verrouille": ("Verrouillé : entre le code pour accéder à ce réglage.",
+                       "Locked: enter the code to access this setting."),
+    "err_planning_verrouille": ("Verrouillé : le planning ne peut pas être modifié sans le code.",
+                                "Locked: the schedule cannot be changed without the code."),
+    "err_code_faux": ("Code incorrect.", "Wrong code."),
+    "err_trop_essais": ("Trop d'essais : attends {s} s.", "Too many attempts: wait {s} s."),
+    "err_code_court": ("Le code doit faire au moins {n} caractères.", "The code must be at least {n} characters."),
 }
 
 BOUTONS = {

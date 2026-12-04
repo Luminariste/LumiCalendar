@@ -66,6 +66,10 @@ for ev in e.get("evenements", [])[-8:]: print("  ", ev["t"][11:19], ev["texte"])
     echo "Heure système : $(date)"
     echo "Heure du module RTC : $(sudo hwclock -r 2>/dev/null || echo 'non lue')"
     df -h / | tail -1 ;;
+  effacer-code)
+    besoin_root
+    rm -f /var/lib/lumicalendar/acces.json
+    echo "Code du mode régisseur supprimé : tous les onglets sont de nouveau accessibles sans code." ;;
   version)   cd /opt/lumicalendar && python3 -c 'from lumicalendar import VERSION; print(VERSION)' ;;
   *)
     cat <<'AIDE'
@@ -79,6 +83,7 @@ sudo lumi ip-fixe [IP]         passe en IP fixe (192.168.0.150 par défaut)
 sudo lumi ip-auto              revient en adresse automatique (chez toi, avec la box)
 sudo lumi partage-4g NOM MDP   enregistre le partage de connexion du téléphone
 sudo lumi cle-minimad [IP]     autorise le Raspberry à redémarrer le MiniMad
+sudo lumi effacer-code         supprime le code du mode régisseur (code oublié)
 lumi osc /adresse [type valeur]  envoie un message OSC au MiniMad (tests)
 lumi ecouter [port]    affiche les messages OSC reçus (tests)
 AIDE

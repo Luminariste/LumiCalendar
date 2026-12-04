@@ -1,5 +1,7 @@
 """Chemins, réglages par défaut, validation et écriture sûre des fichiers."""
 import copy
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -22,6 +24,8 @@ FICHIER_NIVEAUX = os.path.join(DOSSIER_DONNEES, "niveaux.json")
 FICHIER_REPRISE = os.path.join(DOSSIER_DONNEES, "reprise.json")
 # Mode Mac : Art-Net du MiniMad coupé pendant que MadMapper envoie depuis le Mac (gardé si le Raspberry redémarre).
 FICHIER_MODE_MAC = os.path.join(DOSSIER_DONNEES, "mode_mac.json")
+# Code du mode régisseur (empreinte seulement). Absent : tout est accessible, comme avant.
+FICHIER_ACCES = os.path.join(DOSSIER_DONNEES, "acces.json")
 DOSSIER_MAJ = os.path.join(DOSSIER_DONNEES, "maj")
 FICHIER_ETAT = os.path.join(DOSSIER_RUN, "etat.json")
 
@@ -228,3 +232,38 @@ def valider(reglages):
         p.setdefault("active", True)
         p.setdefault("id", os.urandom(4).hex())
     return r
+
+
+# -- mode régisseur : code d'accès -------------------------------------------------------------
+LONGUEUR_CODE_MIN = 4
+
+
+def _empreinte(code, sel):
+    return hashlib.pbkdf2_hmac("sha256", code.encode("utf-8"), bytes.fromhex(sel), 50000).hex()
+
+
+def lire_acces():
+    """{"sel", "empreinte", "planning_modifiable"} ou None si aucun code n'est défini."""
+    acces = lire_json(FICHIER_ACCES)
+    if not isinstance(acces, dict) or not acces.get("empreinte") or not acces.get("sel"):
+        return None
+    acces.setdefault("planning_modifiable", True)
+    return acces
+
+
+def definir_code(code, planning_modifiable=True):
+    """Nouveau code. code vide ou None : le code est supprimé et tout redevient accessible."""
+    if not code:
+        if os.path.exists(FICHIER_ACCES):
+            os.unlink(FICHIER_ACCES)
+        return None
+    sel = os.urandom(16).hex()
+    acces = {"sel": sel, "empreinte": _empreinte(code, sel), "planning_modifiable": bool(planning_modifiable)}
+    ecrire_json_sur(FICHIER_ACCES, acces)
+    return acces
+
+
+def code_correct(acces, code):
+    if not acces or not isinstance(code, str) or not code:
+        return False
+    return hmac.compare_digest(_empreinte(code, acces["sel"]), acces["empreinte"])

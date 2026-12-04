@@ -58,7 +58,11 @@
     fin_plage_stop: ["Fin de la plage « {nom} » : plus de boucle prévue.", "End of time slot “{nom}”: no loop left."],
     stop_fin: ["Stop : fin de plage, dernière boucle terminée.", "Stop: end of time slot, last loop finished."],
     stop_interface: ["Stop demandé depuis l'interface.", "Stop requested from the interface."],
-    stop_suspendu: ["Stop demandé depuis l'interface : plage suspendue jusqu'à {h}.", "Stop requested from the interface: time slot suspended until {h}."],
+    stop_fin_boucle_prevu: ["Stop prévu à la fin de la boucle « {nom} » ({h}).", "Stop planned at the end of the loop “{nom}” ({h})."],
+    stop_fin_boucle_annule: ["Arrêt en fin de boucle annulé.", "Stop at end of loop cancelled."],
+    stop_fin_boucle: ["Stop : boucle « {nom} » terminée.", "Stop: loop “{nom}” finished."],
+    stop_fin_boucle_suspendu: ["Stop : boucle « {nom} » terminée, plage suspendue jusqu'à {h}.", "Stop: loop “{nom}” finished, time slot suspended until {h}."],
+    stop_interface_suspendu: ["Stop demandé depuis l'interface : plage suspendue jusqu'à {h}.", "Stop requested from the interface: time slot suspended until {h}."],
     reprise_plage: ["Reprise de la plage « {nom} » en cours.", "Resuming time slot “{nom}” in progress."],
     reprise_pause: ["Play : reprise après la pause.", "Play: resumed after pause."],
     continue_manuel: ["Play : la lecture continue jusqu'au Stop.", "Play: playback continues until Stop."],
@@ -154,11 +158,16 @@
       noter("mac_fin"); arreter("stop_demarrage"); tic();
     }, 900);
   }
+  function stopComplet(cle, p = {}) {
+    const f = fenetreActive(new Date()); manuel = null;
+    if (f) { suspendu = f.fin.getTime() / 1000; arreter(cle + "_suspendu", { ...p, h: hm(f.fin) }); } else arreter(cle, p);
+  }
   function tic() {
     const t = new Date(), ts = t.getTime() / 1000;
     if (suspendu && ts >= suspendu) suspendu = null;
     if (modeMac) { if (ts >= modeMac.jusqua && !modeMac.fin_en_cours) quitterMac(); return; }
     if (pauseDepuis) return;
+    if (boucle && boucle.stop_apres && ts >= boucle.fin) return stopComplet("stop_fin_boucle", { nom: boucle.nom });
     if (boucle && ts < boucle.fin + (boucle.pause || 0)) return;
     boucle = null;
     if (manuel) {
@@ -222,7 +231,8 @@
     const modeEtat = modeMac ? "mode_mac" : pauseDepuis ? "pause" : manuel ? "manuel" : suspendu ? "suspendu" : (!boucle && pc && !pc.terminee && f && pc.attente != null) ? "attente_boucle" : (boucle || (pc && !pc.terminee && f)) ? "planning" : "repos";
     const ref = pauseDepuis || ts;
     return {
-      version: "2.5.1 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      acces: { verrou: !!acces, ouvert: !acces || ouvert, planning_modifiable: acces ? acces.planning_modifiable : true },
+      version: "2.8.1 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       mode_mac: modeMac && { ...modeMac, minimads: modeMac.minimads.slice() },
@@ -237,7 +247,7 @@
 
   function ordre(o) {
     const t = new Date(), ts = t.getTime() / 1000;
-    if (modeMac && ["play", "pause", "stop", "reprendre", "boutons", "redemarrer_minimad"].includes(o.action)) { noter("mac_ignore", {}, true); return; }
+    if (modeMac && ["play", "pause", "stop", "stop_fin_boucle", "reprendre", "boutons", "redemarrer_minimad"].includes(o.action)) { noter("mac_ignore", {}, true); return; }
     switch (o.action) {
       case "mode_mac": {
         if (modeMac) break;
@@ -249,6 +259,7 @@
       case "mode_mac_prolonger": if (modeMac) { modeMac.jusqua = ts + DUREE_MAC; noter("mac_prolonge", { h: hm(new Date(modeMac.jusqua * 1000)) }); } break;
       case "mode_mac_fin": if (modeMac && !modeMac.fin_en_cours) quitterMac(); break;
       case "play": {
+        if (boucle) delete boucle.stop_apres;
         if (pauseDepuis && boucle && (o.memoire == null || o.memoire === boucle.memoire)) {
           osc("/play"); boucle.fin += ts - pauseDepuis; if (plageEnCours && boucle.origine === "planning") plageEnCours.origine += ts - pauseDepuis; pauseDepuis = null; noter("reprise_pause"); break;
         }
@@ -263,7 +274,13 @@
         manuel = { memoire: m.id, lance: false }; suspendu = null; boucle = null; pauseDepuis = null; break;
       }
       case "pause": if (boucle && !pauseDepuis) { osc("/pause"); pauseDepuis = ts; noter("pause"); } break;
-      case "stop": { const f = fenetreActive(t); manuel = null; if (f) { suspendu = f.fin.getTime() / 1000; arreter("stop_suspendu", { h: hm(f.fin) }); } else arreter("stop_interface"); break; }
+      case "stop": stopComplet("stop_interface"); break;
+      case "stop_fin_boucle": {
+        if (!boucle) break;
+        if (o.annuler) { if (boucle.stop_apres) { delete boucle.stop_apres; noter("stop_fin_boucle_annule"); } break; }
+        if (!boucle.stop_apres) { boucle.stop_apres = true; noter("stop_fin_boucle_prevu", { nom: boucle.nom, h: new Date(boucle.fin * 1000).toLocaleTimeString(R.langue === "en" ? "en-GB" : "fr-FR") }); }
+        break;
+      }
       case "reprendre": suspendu = null; toutDeSuite = !!o.maintenant; noter(toutDeSuite ? "planning_repris_maintenant" : "planning_repris"); break;
       case "volume": osc("/master_audio_level", o.valeur); niveaux.volume = o.valeur; noter("volume_manuel", { pct: Math.round(o.valeur * 100) }); break;
       case "boutons": {
@@ -301,6 +318,9 @@
   })();
   setInterval(tic, 500);
 
+  // Mode régisseur simulé : un seul appareil, le code reste dans la page.
+  let acces = null, ouvert = false;
+  const refus = (cle) => { const e = new Error(R.langue === "en" ? (cle === "faux" ? "Wrong code." : "Locked: enter the code.") : (cle === "faux" ? "Code incorrect." : "Verrouillé : entre le code.")); return e; };
   const attendre = () => new Promise(r => setTimeout(r, 120));
   window.LUMI_API = {
     async get(chemin) {
@@ -312,12 +332,31 @@
     },
     async envoyer(methode, chemin, corps) {
       await attendre();
-      if (chemin === "/api/commande") { ordre(corps); return { ok: true }; }
+      if (chemin === "/api/deverrouiller") { if (acces && corps.code !== acces.code) throw refus("faux"); ouvert = true; return { jeton: "demo" }; }
+      if (chemin === "/api/verrouiller") { ouvert = false; return { ok: true }; }
+      if (chemin === "/api/code") {
+        if (acces && !ouvert) throw refus();
+        if (corps.code == null) { if (acces) acces.planning_modifiable = corps.planning_modifiable !== false; return { ok: true }; }
+        acces = corps.code ? { code: corps.code, planning_modifiable: corps.planning_modifiable !== false } : null; ouvert = !!acces;
+        return { ok: true, jeton: acces ? "demo" : null };
+      }
+      const regisseur = acces && !ouvert;
+      if (chemin === "/api/commande") {
+        if (regisseur && !["play", "pause", "stop", "stop_fin_boucle", "reprendre", "volume", "etat_minimad"].includes(corps.action)) throw refus();
+        ordre(corps); return { ok: true };
+      }
+      if (regisseur && chemin !== "/api/reglages") throw refus();
       if (chemin === "/api/reglages") {
         for (const p of corps.plages) if (!p.eteint && !corps.memoires.some(m => m.id === p.memoire)) {
           let s = TXT.err_memoire[corps.langue === "en" ? 1 : 0]; throw new Error(s.split("{nom}").join(p.nom));
         }
-        R = clone(corps); noter("reglages_recharges"); return clone(R);
+        if (regisseur) {
+          const vol = {}; corps.memoires.forEach(m => { vol[m.id] = m.volume; });
+          R = { ...clone(R), memoires: R.memoires.map(m => ({ ...m, volume: vol[m.id] ?? m.volume })) };
+          if (acces.planning_modifiable) R.plages = clone(corps.plages);
+        }
+        else R = clone(corps);
+        noter("reglages_recharges"); return clone(R);
       }
       if (chemin === "/api/maj") return { ok: true };
       throw new Error("Page introuvable.");

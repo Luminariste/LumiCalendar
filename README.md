@@ -146,6 +146,21 @@ Pour trouver le bon volume, dans **État**, carte Commande :
 2. Ajuste le volume (curseur ou boutons −5 / +1…). Le volume part quand tu lâches le curseur.
 3. **Garder ce volume dans la mémoire**.
 
+## Arrêter à la fin de la boucle
+
+Dans **État**, pendant une boucle : **Arrêter à la fin de la boucle**. La séquence va jusqu'au bout (noir), puis Stop, comme le bouton Stop. Pendant une plage, elle reste suspendue jusqu'à sa fin (« Reprendre » pour relancer). **Annuler l'arrêt prévu** ou **Play** annule.
+
+## Mode régisseur (code)
+
+Dans **Réglages**, carte « Mode régisseur » : entre un code (4 caractères minimum) puis **Enregistrer**.
+
+- Sans le code, chaque téléphone ou ordinateur ne voit que **État** et **Planning**. Le cadenas en haut demande le code et ouvre tout le reste sur cet appareil (12 h, ou jusqu'à **Verrouiller**).
+- « Le régisseur peut modifier le planning » : décoché, il le consulte seulement.
+- Le régisseur peut aussi « Garder ce volume dans la mémoire » (seulement le volume, rien d'autre des mémoires).
+- Le serveur vérifie aussi : sans le code, il refuse tout ce qui n'est pas dans État ou Planning.
+- Code oublié : `sudo lumi effacer-code` sur le Raspberry. Sur le Mac : supprimer `acces.json` dans `~/Library/Application Support/LumiCalendar`.
+- Mac → Raspberry verrouillé : remplir « Code du Raspberry » dans la carte Raspberry avant « Lui envoyer ce planning ».
+
 ## Travailler sur Mac avec MadMapper (mode Mac)
 
 Quand MadMapper envoie de l'Art-Net depuis le Mac, le MiniMad en envoie aussi et les lumières clignotent. Dans **Réglages**, carte « Travail sur Mac (MadMapper) » :

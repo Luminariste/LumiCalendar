@@ -138,6 +138,11 @@ input[type=range]{padding:0;height:44px;accent-color:var(--accent);background:no
   font-size:14px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .bulle p{margin:0}.bulle p+p{margin-top:8px}
 .bulle code{background:none;border:0;color:inherit;padding:0}
+.verrou{appearance:none;border:1px solid var(--bord);background:var(--carte);color:var(--texte);border-radius:99px;min-height:36px;padding:4px 12px;
+  display:inline-flex;align-items:center;gap:6px;font:600 13px var(--police);cursor:pointer;flex:none}
+.verrou svg{width:16px;height:16px}.verrou.ferme{background:var(--accent-doux);border-color:var(--accent)}
+.verrou:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+.stop-prevu{background:var(--rouge-doux);border:1px solid var(--rouge);color:var(--texte);border-radius:10px;padding:8px 12px;font-size:14px;margin-top:10px}
 .toast.visible{display:block}.toast.erreur{background:var(--rouge);color:#fff}
 .niveau{font-size:30px;font-weight:750;text-align:center;font-variant-numeric:tabular-nums}
 .fin-prevue{background:var(--carte2);border:1px solid var(--bord);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:15px}
@@ -175,6 +180,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
   .barre-enr{bottom:0}
   .modale{align-items:center}.modale .carte{border-radius:18px}
 }
+@media (max-width:700px){#btVerrouTexte{display:none}.verrou{padding:4px 10px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -192,6 +198,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
       <button data-onglet="boutons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="15" width="6" height="6" rx="1.5"/></svg><span data-t="onglet_boutons"></span></button>
       <button data-onglet="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span data-t="onglet_reglages"></span></button>
     </nav>
+    <button class="verrou" id="btVerrou" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path id="anse" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="btVerrouTexte"></span></button>
     <span class="horloge num" id="horloge">--:--</span>
   </div>
 </header>
@@ -206,6 +213,8 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <div id="blocBoucle" hidden>
           <div class="barre"><div id="progression"></div></div>
           <div class="doux num" id="texteBoucle"></div>
+          <div class="stop-prevu" id="stopPrevu" hidden data-t="stop_prevu"></div>
+          <div class="boutons"><button class="b" id="btStopFin"></button></div>
         </div>
         <div class="compte" id="blocCompte" hidden>
           <div><b id="cBoucle">–</b><span data-t="compte_boucle"></span></div>
@@ -256,7 +265,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 <section id="planning">
   <h2 data-t="plages" data-aide="intro_planning"></h2>
   <div class="liste-plages" id="listePlages"></div>
-  <div class="boutons">
+  <div class="boutons" id="ajoutsPlanning">
     <button class="b principal" id="btAjoutPlage" data-t="bt_ajout_plage"></button>
     <button class="b" id="btAjoutDate" data-t="bt_ajout_date"></button>
   </div>
@@ -353,6 +362,13 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     </div>
     <div class="colonne">
       <div class="carte">
+        <h2 data-t="regisseur" data-aide="aide_regisseur"></h2>
+        <div class="ligne" style="padding-top:0"><span data-t="code_acces"></span><b id="etatCode">–</b></div>
+        <label for="nouveauCode" data-t="nouveau_code"></label><input id="nouveauCode" type="password" autocomplete="new-password">
+        <label class="case" style="margin-top:12px"><input type="checkbox" id="planningModifiable" checked> <span data-t="planning_modifiable"></span></label>
+        <div class="boutons"><button class="b principal" id="btCode" data-t="bt_code"></button><button class="b danger" id="btSupprCode" data-t="bt_suppr_code" hidden></button></div>
+      </div>
+      <div class="carte">
         <h2 data-t="affichage"></h2>
         <label for="rgLangue" style="margin-top:0">Langue · Language</label>
         <select id="rgLangue"><option value="fr">Français</option><option value="en">English</option></select>
@@ -375,6 +391,7 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
       <div class="carte" data-mac hidden>
         <h2 data-t="carte_raspberry" data-aide="aide_raspberry"></h2>
         <label for="ipRaspberry" style="margin-top:0" data-t="ip_raspberry"></label><input id="ipRaspberry" class="num" inputmode="decimal" value="192.168.0.150">
+        <label for="codeRaspberry" data-t="code_raspberry" data-aide="aide_code_raspberry"></label><input id="codeRaspberry" type="password" autocomplete="off">
         <div class="boutons"><button class="b" id="btRecuperer" data-t="bt_recuperer"></button><button class="b" id="btEnvoyerPi" data-t="bt_envoyer_pi"></button></div>
       </div>
       <div class="carte" data-mac hidden>
@@ -442,6 +459,12 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
 <div class="modale" id="modaleConfirmer" role="dialog" aria-modal="true"><div class="carte">
   <div id="cTexte" style="font-size:17px;margin-bottom:6px"></div>
   <div class="boutons"><button class="b" id="cNon" data-t="annuler"></button><button class="b principal" id="cOui" data-t="confirmer"></button></div>
+</div></div>
+
+<div class="modale" id="modaleCode" role="dialog" aria-modal="true" aria-labelledby="codeTitre"><div class="carte">
+  <h2 id="codeTitre" data-t="deverrouiller" style="margin-bottom:4px"></h2>
+  <form id="formCode"><label for="champCode" style="margin-top:6px" data-t="code_acces"></label><input id="champCode" type="password" autocomplete="current-password">
+  <div class="boutons"><button type="button" class="b" data-fermer data-t="annuler"></button><button type="submit" class="b principal" data-t="deverrouiller"></button></div></form>
 </div></div>
 
 <div class="toast" id="toast" role="status"></div>
@@ -542,6 +565,13 @@ fr:{
   eteindre_q:"Éteindre le MiniMad puis le Raspberry ? Il faudra couper puis remettre le courant pour rallumer.",eteindre_ok:"Extinction en cours",
   choisis_zip:"Choisis d'abord le fichier .zip.",envoi:"Envoi…",maj_recue:"Fichier reçu, installation en cours (environ 1 min)… La page se rechargera toute seule.",version_installee:"Version installée",
   maj_sans_reponse:"Pas de réponse après 2 min. Recharge la page et regarde la version installée.",maj_faite:"Mise à jour terminée : version {avant} → {apres}.",long:"(long)",
+  bt_stop_fin:"Arrêter à la fin de la boucle",bt_stop_fin_annuler:"Annuler l'arrêt prévu",stop_prevu:"Stop à la fin de cette boucle, vers {h}.",stop_fin_envoye:"Stop prévu en fin de boucle",stop_fin_annule:"Arrêt prévu annulé",
+  regisseur:"Mode régisseur",aide_regisseur:"Avec un code, l'interface ne montre que État et Planning. Les autres onglets s'ouvrent avec le cadenas en haut et le code. Sans code, tout est accessible.",
+  code_acces:"Code",nouveau_code:"Nouveau code (4 caractères minimum)",planning_modifiable:"Le régisseur peut modifier le planning",bt_code:"Enregistrer",bt_suppr_code:"Supprimer le code",
+  code_defini:"Défini",code_aucun:"Aucun",code_court:"4 caractères minimum.",entre_code:"Entre un code.",code_enregistre:"Code enregistré",code_supprime:"Code supprimé",
+  suppr_code_q:"Supprimer le code ? Tous les onglets redeviennent accessibles sans code.",
+  deverrouiller:"Déverrouiller",verrouiller:"Verrouiller",deverrouille_ok:"Déverrouillé",verrouille_ok:"Verrouillé : État et Planning seulement",
+  code_raspberry:"Code du Raspberry",aide_code_raspberry:"Seulement si le Raspberry a un code (mode régisseur).",
   jours_noms:["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"],jours_init:["L","M","M","J","V","S","D"],locale:"fr-FR",
 },
 en:{
@@ -635,6 +665,13 @@ en:{
   eteindre_q:"Shut down the MiniMad, then the Raspberry? You will need to cut and restore power to start again.",eteindre_ok:"Shutting down",
   choisis_zip:"Choose the .zip file first.",envoi:"Sending…",maj_recue:"File received, installing (about 1 min)… The page will reload by itself.",version_installee:"Installed version",
   maj_sans_reponse:"No answer after 2 min. Reload the page and check the installed version.",maj_faite:"Update done: version {avant} → {apres}.",long:"(long)",
+  bt_stop_fin:"Stop at the end of the loop",bt_stop_fin_annuler:"Cancel the planned stop",stop_prevu:"Stop at the end of this loop, around {h}.",stop_fin_envoye:"Stop planned at end of loop",stop_fin_annule:"Planned stop cancelled",
+  regisseur:"Operator mode",aide_regisseur:"With a code, the interface only shows Status and Schedule. The other tabs open with the padlock at the top and the code. Without a code, everything is accessible.",
+  code_acces:"Code",nouveau_code:"New code (at least 4 characters)",planning_modifiable:"The operator can change the schedule",bt_code:"Save",bt_suppr_code:"Delete the code",
+  code_defini:"Set",code_aucun:"None",code_court:"At least 4 characters.",entre_code:"Enter a code.",code_enregistre:"Code saved",code_supprime:"Code deleted",
+  suppr_code_q:"Delete the code? All tabs become accessible without a code.",
+  deverrouiller:"Unlock",verrouiller:"Lock",deverrouille_ok:"Unlocked",verrouille_ok:"Locked: Status and Schedule only",
+  code_raspberry:"Raspberry code",aide_code_raspberry:"Only if the Raspberry has a code (operator mode).",
   jours_noms:["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],jours_init:["M","T","W","T","F","S","S"],locale:"en-GB",
 }};
 // Les 5 modes « Playback mode » de MadMapper, dans l'ordre (/playback_mode/N). Le MiniMad garde le dernier reçu.
@@ -658,9 +695,12 @@ const TEXTES_MAC={
 let PLATEFORME="pi";
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
+// Mode régisseur : jeton reçu au déverrouillage, gardé sur cet appareil et joint à chaque requête.
+let JETON="";try{JETON=localStorage.getItem("lumi-jeton")||"";}catch(e){}
 const api = window.LUMI_API || {
-  async get(chemin){const r=await fetch(chemin,{cache:"no-store"});if(!r.ok)throw new Error((await r.json()).erreur||r.status);return r.json();},
-  async envoyer(methode,chemin,corps,brut){const r=await fetch(chemin,{method:methode,body:brut?corps:JSON.stringify(corps),headers:{"Content-Type":brut?"application/zip":"application/json"}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||("Erreur "+r.status));return j;}
+  async get(chemin){const r=await fetch(chemin,{cache:"no-store",headers:{"X-Lumi-Jeton":JETON}});if(!r.ok)throw new Error((await r.json()).erreur||r.status);return r.json();},
+  async envoyer(methode,chemin,corps,brut){const r=await fetch(chemin,{method:methode,body:brut?corps:JSON.stringify(corps),headers:{"Content-Type":brut?"application/zip":"application/json","X-Lumi-Jeton":JETON}});const j=await r.json().catch(()=>({}));
+    if(j.verrouille)setTimeout(rafraichirEtat,0);if(!r.ok)throw new Error(j.erreur||("Erreur "+r.status));return j;}
 };
 
 // ---------- langue ----------
@@ -736,6 +776,50 @@ function dureeBoucle(memId, mode=memMode(memId)){
 function ouvrirOnglet(nom){$$("nav.onglets button").forEach(x=>x.classList.toggle("actif",x.dataset.onglet===nom));$$("main section").forEach(s=>s.classList.toggle("actif",s.id===nom));window.scrollTo(0,0);}
 $$("nav.onglets button").forEach(b=>b.onclick=()=>{fermerBulle();ouvrirOnglet(b.dataset.onglet);});
 
+// ---------- mode régisseur ----------
+// Sans le code : État et Planning seulement. Avant la première réponse, on part verrouillé.
+const ONGLETS_REGISSEUR=["etat","planning"];
+let ACCES={verrou:true,ouvert:false,planning_modifiable:true},ACCES_CONNU=false,PLANNING_LS=false,ACCES_PM=null;
+const restreint=()=>ACCES.verrou&&!ACCES.ouvert;
+function appliquerAcces(a){
+  if(a){ACCES=a;ACCES_CONNU=true;}
+  const r=restreint();
+  $$("nav.onglets button").forEach(b=>{if(!ONGLETS_REGISSEUR.includes(b.dataset.onglet))b.hidden=r;});
+  const actif=$("nav.onglets button.actif")?.dataset.onglet;
+  if(r&&!ONGLETS_REGISSEUR.includes(actif))ouvrirOnglet("etat");
+  const bt=$("#btVerrou");bt.hidden=!ACCES_CONNU||!ACCES.verrou;bt.classList.toggle("ferme",r);
+  $("#anse").setAttribute("d",r?"M8 11V7a4 4 0 0 1 8 0v4":"M8 11V7a4 4 0 0 1 7.6-1.8");
+  $("#btVerrouTexte").textContent=t(r?"deverrouiller":"verrouiller");bt.setAttribute("aria-label",t(r?"deverrouiller":"verrouiller"));
+  const ls=r&&!ACCES.planning_modifiable;
+  if(ls!==PLANNING_LS){PLANNING_LS=ls;if(R)afficherPlanning();}
+  $("#ajoutsPlanning").hidden=ls;
+  $("#etatCode").textContent=ACCES_CONNU?t(ACCES.verrou?"code_defini":"code_aucun"):"–";
+  $("#btSupprCode").hidden=!ACCES.verrou;
+  if(ACCES_PM!==ACCES.planning_modifiable){ACCES_PM=ACCES.planning_modifiable;$("#planningModifiable").checked=ACCES_PM;}
+}
+function garderJeton(j){JETON=j||"";try{if(JETON)localStorage.setItem("lumi-jeton",JETON);else localStorage.removeItem("lumi-jeton");}catch(e){}}
+$("#btVerrou").onclick=async()=>{
+  if(restreint()){$("#champCode").value="";$("#modaleCode").classList.add("visible");setTimeout(()=>$("#champCode").focus(),50);return;}
+  try{await api.envoyer("POST","/api/verrouiller",{});}catch(e){}
+  garderJeton("");toast(t("verrouille_ok"));rafraichirEtat();
+};
+$("#formCode").onsubmit=async e=>{e.preventDefault();
+  try{const r=await api.envoyer("POST","/api/deverrouiller",{code:$("#champCode").value});garderJeton(r.jeton);
+    $("#modaleCode").classList.remove("visible");toast(t("deverrouille_ok"));await rafraichirEtat();}
+  catch(x){toast(x.message,true);$("#champCode").select();}
+};
+$("#btCode").onclick=async()=>{
+  const code=$("#nouveauCode").value,pm=$("#planningModifiable").checked;
+  if(!code&&!ACCES.verrou)return toast(t("entre_code"),true);
+  if(code&&code.length<4)return toast(t("code_court"),true);
+  try{const r=await api.envoyer("POST","/api/code",{code:code||null,planning_modifiable:pm});if(r.jeton)garderJeton(r.jeton);
+    $("#nouveauCode").value="";ACCES_PM=null;toast(t(code?"code_enregistre":"enregistre"));rafraichirEtat();}
+  catch(e){toast(e.message,true);}
+};
+$("#btSupprCode").onclick=async()=>{if(!await demander(t("suppr_code_q")))return;
+  try{await api.envoyer("POST","/api/code",{code:""});garderJeton("");ACCES_PM=null;toast(t("code_supprime"));rafraichirEtat();}catch(e){toast(e.message,true);}};
+appliquerAcces();
+
 // ---------- relais Mac / Raspberry ----------
 let ACTION_RELAIS=null;
 function afficherRelais(){
@@ -762,6 +846,7 @@ function afficherEtat(){
   const tel=new Date();
   $("#heureTel").textContent=tel.toLocaleTimeString(t("locale"))+" "+tel.toLocaleDateString(t("locale"),{day:"2-digit",month:"2-digit"});
   if(!E){$("#texteMode").textContent=t("rpi_injoignable");$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent=t("rpi_injoignable_d");return;}
+  if(E.acces)appliquerAcces(E.acces);
   if(!E.moteur_actif){$("#texteMode").textContent=t("moteur_arrete");$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent=t("moteur_arrete_d");return;}
   $("#horloge").textContent=E.maintenant.slice(11,16);
   if((E.plateforme||"pi")!==PLATEFORME){PLATEFORME=E.plateforme||"pi";
@@ -801,6 +886,9 @@ function afficherEtat(){
     const d=b.fin-b.debut, ecoule=Math.min(d,E.mode==="pause"?b.ecoule:b.ecoule+(Date.now()/1000-E._recu));
     $("#blocBoucle").hidden=false;$("#progression").style.width=(100*ecoule/d)+"%";
     $("#texteBoucle").textContent=t("fin_boucle_dans",{nom:b.nom,d:duree(d-ecoule)});
+    const prevu=!!b.stop_apres;$("#stopPrevu").hidden=!prevu;
+    if(prevu)$("#stopPrevu").textContent=t("stop_prevu",{h:hmTs(b.fin+(E.mode==="pause"?E.horodatage-E.pause_depuis:0))});
+    const bs=$("#btStopFin");bs.textContent=t(prevu?"bt_stop_fin_annuler":"bt_stop_fin");bs.className=prevu?"b":"b danger";bs.disabled=!!mac||!!E.passif;
   } else $("#blocBoucle").hidden=true;
   const pc=E.plage_en_cours;
   if(E.mode==="planning"&&pc&&!pc.terminee&&E.fenetre){
@@ -832,6 +920,7 @@ $("#btMac").onclick=async()=>{if(E?.boucle?.en_cours&&!await demander(t("mac_q")
 $("#btMacFin").onclick=()=>ordre({action:"mode_mac_fin"},t("mac_rendu"));
 $("#btMacProlonger").onclick=()=>ordre({action:"mode_mac_prolonger"},t("bt_mac_prolonger"));
 $("#btStop").onclick=()=>ordre({action:"stop"},"Stop");
+$("#btStopFin").onclick=()=>{const annuler=!!E?.boucle?.stop_apres;ordre({action:"stop_fin_boucle",annuler},t(annuler?"stop_fin_annule":"stop_fin_envoye"));};
 // Le curseur montre le volume du MiniMad. Quand on choisit une autre mémoire, il montre son volume
 // (aperçu, rien n'est envoyé) jusqu'au Play.
 let volApercu=null;
@@ -903,6 +992,7 @@ function afficherPlanning(){
     return `<div class="carte plage ${on?"":"inactive"}" data-id="${h(p.id)}" tabindex="0" role="button"><div class="titre"><span>${h(p.nom||t("plage"))}</span><span class="etiquette">${h(quand)}</span></div>${corps}
       <div class="pied"><button class="interrupteur" role="switch" aria-checked="${on}" data-bascule="${h(p.id)}"><i></i><span>${h(on?t("active"):t("desactivee"))}</span></button></div></div>`;
   }).join("")||`<div class="carte doux">${h(t("aucune_plage"))}</div>`;
+  if(PLANNING_LS){$$("[data-bascule]").forEach(b=>b.disabled=true);$$("#listePlages .plage").forEach(c=>{c.removeAttribute("role");c.removeAttribute("tabindex");c.style.cursor="default";});return;}
   $$("#listePlages .plage").forEach(c=>{const ouvrir=()=>ouvrirPlage(R.plages.find(p=>p.id===c.dataset.id));c.onclick=ouvrir;c.onkeydown=e=>{if(e.key==="Enter"&&e.target===c)ouvrir();};});
   $$("[data-bascule]").forEach(b=>b.onclick=e=>{e.stopPropagation();const p=R.plages.find(x=>x.id===b.dataset.bascule);if(!p)return;
     p.active=p.active===false;afficherPlanning();enregistrer(t(p.active?"plage_activee":"plage_desactivee",{nom:p.nom||t("plage")}));});
@@ -1007,7 +1097,7 @@ $("#btEteindre").onclick=async()=>{if(await demander(t("eteindre_q")))ordre({act
 $("#ipRaspberry").oninput=e=>{R.raspberry_ip=e.target.value.trim();modifie();};
 async function echangerRaspberry(sens){
   if(!await demander(t(sens==="recuperer"?"recuperer_q":"envoyer_pi_q")))return;
-  try{const r=await api.envoyer("POST","/api/raspberry",{sens,ip:$("#ipRaspberry").value.trim()});
+  try{const r=await api.envoyer("POST","/api/raspberry",{sens,ip:$("#ipRaspberry").value.trim(),code:$("#codeRaspberry").value});
     if(sens==="recuperer"){R0=r;R=structuredClone(R0);changerLangue(R.langue||"fr");afficherTout();}
     toast(t(sens==="recuperer"?"recupere":"envoye_pi"));}catch(e){toast(e.message,true);}
 }
