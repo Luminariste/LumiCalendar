@@ -184,6 +184,30 @@ class TestMoteur(unittest.TestCase):
         self.m.ordre({"action": "play", "memoire": "a"})
         self.assertEqual([a for a, _ in self.recus()], ["/playback_mode/3", "/replay", "/play"])
 
+    def test_stop_fin_de_boucle(self):
+        self.m.ordre({"action": "play", "memoire": "a", "mode": 0})  # en boucle jusqu'au Stop
+        self.m.ordre({"action": "stop_fin_boucle"})
+        self.assertTrue(self.m.etat()["boucle"]["stop_apres"])
+        fin = self.m.boucle["fin"]
+        self.tourner(fin - time.time() - 0.15)
+        self.assertIsNotNone(self.m.boucle)  # la boucle (1 s) n'est pas coupée avant sa fin
+        self.tourner(0.4)
+        self.assertIsNone(self.m.boucle)
+        self.assertIsNone(self.m.manuel)
+        self.assertTrue(self.m.stoppe)
+        self.tourner(1.2)  # plus rien ne repart
+        adresses = [a for a, _ in self.recus()]
+        self.assertEqual(adresses.count("/replay"), 2)  # le lancement, puis le Stop
+        self.assertEqual(adresses[-2:], ["/replay", "/pause"])
+
+    def test_stop_fin_de_boucle_annule(self):
+        self.m.ordre({"action": "play", "memoire": "a", "mode": 0})
+        self.m.ordre({"action": "stop_fin_boucle"})
+        self.m.ordre({"action": "stop_fin_boucle", "annuler": True})
+        self.tourner(1.3)
+        self.assertIsNotNone(self.m.manuel)
+        self.assertNotIn("stop_apres", self.m.boucle)
+
     def ecrire_plage(self, mode_lecture=3, **k):
         maintenant = datetime.now()
         r = commun.lire_reglages()
@@ -203,6 +227,16 @@ class TestMoteur(unittest.TestCase):
         self.assertEqual(pc["boucles"], 200)
         self.assertGreaterEqual(pc["jouees"], 1)
         self.assertIn(("/media_index", [1]), self.recus())
+
+    def test_stop_fin_de_boucle_dans_une_plage(self):
+        self.ecrire_plage(boucles=500, mode_lecture=0)
+        self.tourner(0.3)
+        self.m.ordre({"action": "stop_fin_boucle"})
+        fin = self.m.boucle["fin"]
+        self.tourner(max(0.0, fin - time.time()) + 0.3)
+        self.assertEqual(self.m.etat()["mode"], "suspendu")  # comme un Stop : la plage attend « Reprendre »
+        self.assertIsNotNone(self.m.suspendu_jusqua)
+        self.assertIn("plage suspendue", self.m.evenements[-1]["texte"])
 
     def test_mode_boucle_seul(self):
         self.ecrire_plage(boucles=500, mode_lecture=0)
@@ -400,6 +434,92 @@ class TestMoteur(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRegisseur(unittest.TestCase):
+    """Mode régisseur : sans le code, État et Planning seulement (contrôlé par le serveur web)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        from http.server import ThreadingHTTPServer
+        from lumicalendar import web
+        cls.web = web
+        cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), web.Gestionnaire)
+        cls.url = f"http://127.0.0.1:{cls.serveur.server_address[1]}"
+        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.serveur.shutdown()
+
+    def setUp(self):
+        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(commun.completer({})))
+        commun.definir_code(None)
+        self.web._jetons.clear()
+        self.web._essais.update(faux=0, bloque_jusqua=0.0)
+
+    def req(self, methode, chemin, corps=None, **entetes):
+        import json
+        import urllib.error
+        import urllib.request
+        donnees = None if corps is None else json.dumps(corps).encode()
+        r = urllib.request.Request(self.url + chemin, data=donnees, method=methode,
+                                   headers=dict({"Content-Type": "application/json"}, **entetes))
+        ouvrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        try:
+            with ouvrir(r, timeout=5) as rep:
+                return rep.status, json.loads(rep.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_sans_code_tout_est_ouvert(self):
+        self.assertEqual(self.req("GET", "/api/acces")[1], {"verrou": False, "ouvert": True, "planning_modifiable": True})
+        self.assertEqual(self.req("POST", "/api/commande", {"action": "boutons", "appuis": ["red"], "duree": 0.1})[0], 200)
+
+    def test_code(self):
+        code, r = self.req("POST", "/api/code", {"code": "12"})
+        self.assertEqual(code, 400)
+        code, r = self.req("POST", "/api/code", {"code": "1234"})
+        self.assertEqual(code, 200)
+        jeton = r["jeton"]
+        self.assertTrue(self.req("GET", "/api/etat", **{"X-Lumi-Jeton": jeton})[1]["acces"]["ouvert"])
+        # régisseur (sans jeton)
+        self.assertEqual(self.req("GET", "/api/acces")[1]["ouvert"], False)
+        self.assertEqual(self.req("POST", "/api/commande", {"action": "stop_fin_boucle"})[0], 200)
+        self.assertEqual(self.req("POST", "/api/commande", {"action": "volume", "valeur": 0.5})[0], 200)
+        self.assertEqual(self.req("POST", "/api/commande", {"action": "eteindre"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/maj", {})[0], 403)
+        self.assertEqual(self.req("POST", "/api/code", {"code": ""})[0], 403)
+        r = self.req("GET", "/api/reglages")[1]
+        r["plages"] = [plage()]
+        self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 200)  # le planning, oui
+        r["nom_installation"] = "Autre"
+        self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 403)  # le reste, non
+        self.assertEqual(self.req("PUT", "/api/reglages", r, **{"X-Lumi-Code": "1234"})[0], 200)  # Mac -> Raspberry
+        # déverrouiller
+        self.assertEqual(self.req("POST", "/api/deverrouiller", {"code": "0000"})[0], 403)
+        code, r = self.req("POST", "/api/deverrouiller", {"code": "1234"})
+        self.assertEqual(code, 200)
+        j2 = r["jeton"]
+        self.assertEqual(self.req("POST", "/api/commande", {"action": "etat_minimad"}, **{"X-Lumi-Jeton": j2})[0], 200)
+        self.assertEqual(self.req("POST", "/api/commande", {"action": "eteindre"}, **{"X-Lumi-Jeton": "faux"})[0], 403)
+        # planning en lecture seule
+        self.req("POST", "/api/code", {"code": None, "planning_modifiable": False}, **{"X-Lumi-Jeton": j2})
+        r = self.req("GET", "/api/reglages")[1]
+        self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 403)
+        # verrouiller puis supprimer le code
+        self.req("POST", "/api/verrouiller", {}, **{"X-Lumi-Jeton": j2})
+        self.assertEqual(self.req("POST", "/api/code", {"code": ""}, **{"X-Lumi-Jeton": j2})[0], 403)
+        self.assertTrue(self.web.verifier_code("1234"))
+        commun.definir_code(None)
+        self.assertEqual(self.req("GET", "/api/acces")[1]["verrou"], False)
+
+    def test_trop_d_essais(self):
+        commun.definir_code("abcd")
+        for _ in range(5):
+            self.assertEqual(self.req("POST", "/api/deverrouiller", {"code": "x"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/deverrouiller", {"code": "abcd"})[0], 429)
 
 
 class TestRelais(unittest.TestCase):

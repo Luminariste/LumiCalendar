@@ -69,8 +69,8 @@ DUREE_RELAIS = 20      # Raspberry : sans nouvelles du Mac pendant ce temps, il 
 ATTENTE_REPRISE = 8    # Raspberry : « Reprendre la main » laisse le temps au Mac de se taire
 PERIODE_RELAIS = 5     # Mac : relais envoyé au Raspberry toutes les 5 s
 VERIF_RELAIS_MAX = 15  # Mac : sans vérification récente (veille du Mac), rien n'est envoyé au MiniMad
-ORDRES_MINIMAD = ("play", "pause", "stop", "reprendre", "boutons", "redemarrer_minimad", "volume",
-                  "etat_minimad", "eteindre", "mode_mac")
+ORDRES_MINIMAD = ("play", "pause", "stop", "stop_fin_boucle", "reprendre", "boutons", "redemarrer_minimad",
+                  "volume", "etat_minimad", "eteindre", "mode_mac")
 
 
 def veille_bloquee():
@@ -362,6 +362,15 @@ class Moteur:
         self.stoppe = True
         self.noter(cle, **valeurs)
 
+    def stop_complet(self, cle, **valeurs):
+        """Stop de l'interface : la lecture s'arrête. Pendant une plage, elle est suspendue jusqu'à sa fin."""
+        fenetre = planning.fenetre_active(self.reglages, datetime.now())
+        self.manuel = None
+        if fenetre:
+            self.suspendu_jusqua = fenetre["fin"].timestamp()
+            return self.arreter(cle + "_suspendu", h=f"{fenetre['fin']:%H:%M}", **valeurs)
+        self.arreter(cle, **valeurs)
+
     def tic(self):
         with self.verrou:
             self.recharger_si_modifie()
@@ -395,6 +404,9 @@ class Moteur:
                     self.arreter("stop_securite" if not fenetre else "stop_demarrage")
             if self.pause_depuis:
                 return
+            if self.boucle and self.boucle.get("stop_apres") and t >= self.boucle["fin"]:
+                # « Arrêter à la fin de la boucle » : la séquence est allée jusqu'au bout (noir), puis Stop.
+                return self.stop_complet("stop_fin_boucle", nom=self.boucle.get("nom"))
             if self.boucle and t < self.boucle["fin"] + self.boucle.get("pause", 0):
                 return
             self.boucle = None
@@ -535,9 +547,12 @@ class Moteur:
                     self.mode_mac["fin_en_cours"] = True
                     threading.Thread(target=self.quitter_mode_mac, daemon=True).start()
                 return
-            if self.mode_mac and action in ("play", "pause", "stop", "reprendre", "boutons", "redemarrer_minimad"):
+            if self.mode_mac and action in ("play", "pause", "stop", "stop_fin_boucle", "reprendre", "boutons",
+                                            "redemarrer_minimad"):
                 return self.noter("mac_ignore", logging.WARNING)
             if action == "play":
+                if self.boucle:
+                    self.boucle.pop("stop_apres", None)  # Play : on continue, l'arrêt prévu est annulé
                 if self.pause_depuis and self.boucle and o.get("memoire") in (None, self.boucle.get("memoire")):
                     self.envoyer("play")
                     self.boucle["fin"] += t - self.pause_depuis
@@ -574,14 +589,18 @@ class Moteur:
                     self.pause_depuis = t
                     self.noter("pause")
             elif action == "stop":
-                fenetre = planning.fenetre_active(self.reglages, datetime.now())
-                self.manuel = None
-                if fenetre:
-                    self.suspendu_jusqua = fenetre["fin"].timestamp()
-                if fenetre:
-                    self.arreter("stop_suspendu", h=f"{fenetre['fin']:%H:%M}")
-                else:
-                    self.arreter("stop_interface")
+                self.stop_complet("stop_interface")
+            elif action == "stop_fin_boucle":
+                if not self.boucle:
+                    return
+                if o.get("annuler"):
+                    if self.boucle.pop("stop_apres", None):
+                        self.noter("stop_fin_boucle_annule")
+                    return
+                if not self.boucle.get("stop_apres"):
+                    self.boucle["stop_apres"] = True
+                    self.noter("stop_fin_boucle_prevu", nom=self.boucle.get("nom"),
+                               h=datetime.fromtimestamp(self.boucle["fin"]).strftime("%H:%M:%S"))
             elif action == "reprendre":
                 self.suspendu_jusqua = None
                 self.lancer_tout_de_suite = bool(o.get("maintenant"))
