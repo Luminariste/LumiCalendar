@@ -29,7 +29,7 @@ L'application **LumiCalendar.app** remplace le Raspberry : même planning, même
 - L'heure est celle du Mac. Le Mac ne se met pas en veille tant que l'app est ouverte (écran rabattu, il s'endort quand même).
 - Depuis le téléphone, sur le même wifi : l'adresse est dans le titre de la fenêtre (ex. `http://192.168.0.20:8080`).
 - Quitter l'app arrête le planning : la boucle en cours finit, le MiniMad passe au noir.
-- Un seul des deux doit piloter le MiniMad : débranche le Raspberry quand le Mac prend le relais.
+- Un seul des deux pilote le MiniMad. Si le Raspberry tourne, le Mac attend : État, **Prendre la main**. Le Raspberry se tait, la boucle en cours continue. Il reprend seul si le Mac est quitté, s'endort ou quitte le wifi (20 s), sans couper de boucle. Sur le Raspberry, **Reprendre la main** fait l'inverse. Il faut la 2.6.0 sur les deux.
 - Réglages et journal : `~/Library/Application Support/LumiCalendar`.
 - Construire l'app soi-même : `mac/construire.sh` sur un Mac (GitHub le fait à chaque modification, onglet Actions).
 

@@ -33,6 +33,8 @@ REGLAGES_DEFAUT = {
     "port_osc": 1111,
     # Port d'où partent les messages et où le MiniMad renvoie son état (comme TouchOSC).
     "port_retour": 9000,
+    # Mac : adresse du Raspberry, pour le relais (un seul des deux pilote le MiniMad).
+    "raspberry_ip": "192.168.0.150",
     "pixlites": [
         {"nom": "PixLite A à H", "ip": "192.168.0.50"},
         {"nom": "PixLite I à P", "ip": "192.168.0.51"},
@@ -177,6 +179,8 @@ def valider(reglages):
         for appareil in r[liste]:
             if not IP.match(str(appareil.get("ip", ""))):
                 raise ErreurReglages(t(L, "err_ip", ip=repr(appareil.get("ip"))))
+    if r.get("raspberry_ip") and not IP.match(str(r["raspberry_ip"]).split(":")[0]):
+        raise ErreurReglages(t(L, "err_ip", ip=repr(r["raspberry_ip"])))
     if not r["minimads"]:
         raise ErreurReglages(t(L, "err_minimad"))
     _nombre(L, r["port_osc"], t(L, "champ_port"), 1, 65535)

@@ -16,7 +16,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import VERSION, commun, planning, textes
+from . import VERSION, commun, planning, relais, textes
 from .osc import EmetteurOSC
 
 journal = logging.getLogger("lumi-moteur")
@@ -64,6 +64,13 @@ SCRIPT_COUPER = ("sudo -n sh -c 'command -v iptables >/dev/null || exit 3; "
 SCRIPT_RENDRE = ("sudo -n sh -c 'command -v iptables >/dev/null || exit 3; "
                  f"while iptables -D {REGLE_ARTNET} 2>/dev/null; do :; done'")
 DUREE_MODE_MAC = 4 * 3600  # fin automatique, au cas où on oublie de rendre la main
+# Relais Mac / Raspberry : un seul pilote le MiniMad (voir relais.py).
+DUREE_RELAIS = 20      # Raspberry : sans nouvelles du Mac pendant ce temps, il reprend la main
+ATTENTE_REPRISE = 8    # Raspberry : « Reprendre la main » laisse le temps au Mac de se taire
+PERIODE_RELAIS = 5     # Mac : relais envoyé au Raspberry toutes les 5 s
+VERIF_RELAIS_MAX = 15  # Mac : sans vérification récente (veille du Mac), rien n'est envoyé au MiniMad
+ORDRES_MINIMAD = ("play", "pause", "stop", "reprendre", "boutons", "redemarrer_minimad", "volume",
+                  "etat_minimad", "eteindre", "mode_mac")
 
 
 def veille_bloquee():
@@ -123,8 +130,17 @@ class Moteur:
         if self.mode_mac:
             self.mode_mac.setdefault("minimads", {})
             self.arret_initial_fait = True  # la surveillance remet le MiniMad en Stop s'il a redémarré
+        # passif : ce LumiCalendar n'envoie rien au MiniMad.
+        #   Raspberry : {"raison": "mac", "ip", "depuis", "jusqua", "reprise"} (le Mac pilote)
+        #   Mac : {"raison": "raspberry", "ip", "depuis"} (le Raspberry pilote)
+        self.passif = None
+        self.raspberry = None          # Mac : dernier état lu du Raspberry
+        self.verif_raspberry = 0.0     # Mac : heure de la dernière vérification (réussie ou non)
+        self.adresse = None            # Mac : son adresse sur le réseau, montrée par le Raspberry
         self.reprendre_etat_precedent()
-        if not self.arret_initial_fait and not simulation and not self.mode_mac:
+        if commun.MAC and not simulation:
+            self.verifier_raspberry_au_demarrage()
+        if not self.arret_initial_fait and not simulation and not self.mode_mac and not self.passif:
             self.preparer_reprise_apres_coupure()
 
     def reprendre_etat_precedent(self):
@@ -139,6 +155,9 @@ class Moteur:
         self.stoppe = bool(ancien.get("stoppe"))
         self.sequence_chargee = ancien.get("sequence_chargee")
         self.evenements.extendleft(reversed(ancien.get("evenements", [])[-60:]))
+        passif = ancien.get("passif")
+        if passif and passif.get("raison") == "mac" and passif.get("jusqua", 0) > time.time():
+            self.passif = passif
         boucle = ancien.get("boucle")
         if boucle and (boucle.get("fin", 0) > time.time() or self.pause_depuis):
             boucle.pop("en_cours", None)
@@ -251,6 +270,9 @@ class Moteur:
             self.envoyer_brut(adresse, *args)
 
     def envoyer_brut(self, adresse, *args):
+        if self.passif:  # l'autre LumiCalendar pilote : rien ne part vers le MiniMad
+            journal.info("OSC non envoyé (relais) %s", adresse)
+            return
         for m in self.reglages["minimads"]:
             hote, port = m["ip"], self.reglages["port_osc"]
             if self.simulation:
@@ -341,6 +363,13 @@ class Moteur:
             self.recharger_si_modifie()
             t = time.time()
             maintenant = datetime.now()
+            if self.passif:
+                if self.passif["raison"] != "mac" or t < self.passif["jusqua"]:
+                    return
+                self.reprendre_main_raspberry()
+            if commun.MAC and self.reglages.get("raspberry_ip") and not self.simulation \
+                    and t - self.verif_raspberry > VERIF_RELAIS_MAX:
+                return  # le Mac sort de veille : on vérifie d'abord que le Raspberry n'a pas repris la main
             if self.mode_mac:
                 if t >= self.mode_mac.get("jusqua", t + 1) and not self.mode_mac.get("fin_en_cours"):
                     self.mode_mac["fin_en_cours"] = True
@@ -475,6 +504,19 @@ class Moteur:
         action = o.get("action")
         t = time.time()
         with self.verrou:
+            if action == "relais":
+                return self.recevoir_relais(o, t)
+            if action == "relais_reprendre":  # Raspberry : « Reprendre la main »
+                if self.passif and self.passif["raison"] == "mac" and not self.passif.get("reprise"):
+                    self.passif.update(reprise=True, jusqua=t + ATTENTE_REPRISE)
+                    self.noter("relais_reprise_demandee")
+                return
+            if action == "prendre_main":  # Mac
+                return threading.Thread(target=self.prendre_main, daemon=True).start()
+            if action == "rendre_main":  # Mac
+                return threading.Thread(target=self.rendre_main, daemon=True).start()
+            if self.passif and action in ORDRES_MINIMAD:
+                return self.noter("passif_ignore", logging.WARNING)
             if action == "mode_mac":
                 return self.entrer_mode_mac()
             if action == "mode_mac_prolonger":
@@ -650,6 +692,162 @@ class Moteur:
             self.arret_initial_fait = False  # tic() : Stop, puis attente de la prochaine boucle prévue
             self.noter("mac_fin")
 
+    # -- relais Mac / Raspberry -------------------------------------------------
+    def etat_a_transmettre(self):
+        return dict(self.donnees_reprise(), stoppe=self.stoppe,
+                    niveaux={"volume": self.niveaux.get("volume"), "mode_lecture": self.niveaux.get("mode_lecture")})
+
+    def adopter(self, etat, decalage):
+        """Reprend l'état de l'autre LumiCalendar : la boucle en cours n'est pas coupée, la grille continue."""
+        e = relais.recaler(etat, decalage)
+        self.boucle = e["boucle"]
+        self.manuel = e["manuel"]
+        self.plage_en_cours = e["plage_en_cours"]
+        self.pause_depuis = e["pause_depuis"]
+        self.suspendu_jusqua = e["suspendu_jusqua"]
+        self.sequence_chargee = e["sequence_chargee"]
+        self.stoppe = bool(e["stoppe"])
+        for nom, valeur in (e.get("niveaux") or {}).items():
+            if valeur is not None and self.niveaux.get(nom) != valeur:
+                self.enregistrer_niveau(nom, valeur)
+        self.arret_initial_fait = True
+        self.verif_reprise_jusqua = 0.0
+        self.pret_a = min(self.pret_a, time.time())
+
+    def recevoir_relais(self, o, t):
+        """Raspberry : relais du Mac. Accepté si le Mac pilote déjà, s'il demande la main, ou si le
+        Raspberry vient de démarrer et n'a encore rien envoyé."""
+        if commun.MAC or self.mode_mac:
+            return
+        deja = bool(self.passif and self.passif["raison"] == "mac")
+        if not (deja or o.get("prendre") or not self.arret_initial_fait):
+            return  # le Raspberry a repris la main : le Mac le voit dans l'état et se tait
+        if o.get("etat"):
+            self.adopter(o["etat"], t - float(o.get("horodatage", t)))
+        if o.get("fin"):
+            if deja:
+                self.passif = None
+                self.noter("relais_rendu", ip=o.get("ip") or "?")
+            return
+        if deja and self.passif.get("reprise"):
+            return  # « Reprendre la main » en cours : le Mac va se taire
+        if not deja:
+            self.noter("relais_mac", ip=o.get("ip") or "?")
+        self.passif = {"raison": "mac", "ip": o.get("ip"), "depuis": self.passif["depuis"] if deja else t,
+                       "jusqua": t + DUREE_RELAIS}
+
+    def reprendre_main_raspberry(self):
+        reprise = self.passif.get("reprise")
+        self.passif = None
+        self.noter("relais_repris" if reprise else "relais_expire")
+        if not self.arret_initial_fait:
+            return
+        if self.boucle and time.time() >= self.boucle["fin"] + self.boucle.get("pause", 0):
+            self.boucle = None
+
+    def verifier_raspberry_au_demarrage(self):
+        """Mac : si le Raspberry pilote déjà, le Mac attend « Prendre la main » au lieu d'envoyer un Stop."""
+        ip = self.reglages.get("raspberry_ip")
+        if not ip:
+            return
+        e = relais.lire_etat(ip)
+        self.verif_raspberry = time.time()
+        self.raspberry = self.resume_raspberry(e)
+        if not e or not e.get("moteur_actif"):
+            return
+        p = e.get("passif") or {}
+        if p.get("raison") == "mac" and not p.get("reprise"):  # le Mac redémarre : il garde la main
+            self.adopter(e, time.time() - e["horodatage"])
+            self.noter("relais_garde")
+        else:
+            self.passif = {"raison": "raspberry", "ip": ip, "depuis": time.time()}
+            self.noter("raspberry_pilote", ip=ip)
+
+    @staticmethod
+    def resume_raspberry(e):
+        if not e:
+            return {"joignable": False}
+        p = e.get("passif") or {}
+        return {"joignable": True, "actif": bool(e.get("moteur_actif")), "version": e.get("version"),
+                "mode": e.get("mode"), "attend": p.get("raison") == "mac" and not p.get("reprise")}
+
+    def suivre_raspberry(self):
+        """Mac : toutes les 5 s, relais au Raspberry (si le Mac pilote) puis lecture de son état."""
+        while True:
+            try:
+                self.un_relais()
+            except Exception:
+                journal.exception("Relais vers le Raspberry")
+            time.sleep(1 if self.passif else PERIODE_RELAIS)
+
+    def un_relais(self):
+        ip = self.reglages.get("raspberry_ip")
+        if not ip:
+            self.raspberry = None
+            self.verif_raspberry = time.time()
+            return
+        with self.verrou:
+            actif = not self.passif
+            ordre = {"action": "relais", "ip": self.adresse, "horodatage": time.time(),
+                     "etat": self.etat_a_transmettre()}
+        if actif:
+            relais.envoyer_ordre(ip, ordre)
+        e = relais.lire_etat(ip)
+        with self.verrou:
+            self.raspberry = self.resume_raspberry(e)
+            self.verif_raspberry = time.time()
+            if actif and not self.passif and e and e.get("moteur_actif") and not self.raspberry["attend"]:
+                # Le Raspberry a repris la main (bouton, ou Mac resté muet 45 s) : le Mac se tait.
+                self.passif = {"raison": "raspberry", "ip": ip, "depuis": time.time()}
+                self.noter("raspberry_repris", ip=ip)
+                fin = dict(ordre, fin=True, horodatage=time.time(), etat=self.etat_a_transmettre())
+            else:
+                fin = None
+        if fin:
+            relais.envoyer_ordre(ip, fin)
+
+    def prendre_main(self):
+        """Mac : « Prendre la main ». Le Raspberry se tait, le Mac reprend son état sans rien couper."""
+        ip = self.reglages.get("raspberry_ip")
+        if not ip or not self.passif:
+            return
+        e = relais.lire_etat(ip)
+        if not e or not e.get("moteur_actif"):
+            with self.verrou:  # Raspberry absent ou arrêté : le Mac pilote (Stop puis grille, comme au démarrage)
+                self.passif = None
+                self.arret_initial_fait = False
+                self.boucle = None
+                self.noter("main_prise_seul")
+            return
+        relais.envoyer_ordre(ip, {"action": "relais", "prendre": True, "ip": self.adresse, "horodatage": time.time()})
+        fin = time.time() + 6
+        while time.time() < fin:
+            time.sleep(0.7)
+            e = relais.lire_etat(ip)
+            if e and (e.get("passif") or {}).get("raison") == "mac":
+                with self.verrou:
+                    self.adopter(e, time.time() - e["horodatage"])
+                    self.passif = None
+                    self.verif_raspberry = time.time()
+                    self.raspberry = self.resume_raspberry(e)
+                    self.noter("main_prise", ip=ip)
+                return
+        with self.verrou:
+            version = (e or {}).get("version") or "?"
+            self.noter("main_refusee", logging.WARNING, v=version)
+
+    def rendre_main(self, attendre=False):
+        """Mac : rend la main au Raspberry avec l'état en cours (aussi quand l'application se ferme)."""
+        ip = self.reglages.get("raspberry_ip")
+        with self.verrou:
+            if not ip or self.passif or self.simulation:
+                return
+            self.passif = {"raison": "raspberry", "ip": ip, "depuis": time.time()}
+            ordre = {"action": "relais", "fin": True, "ip": self.adresse, "horodatage": time.time(),
+                     "etat": self.etat_a_transmettre()}
+            self.noter("main_rendue", ip=ip)
+        relais.envoyer_ordre(ip, ordre, delai=2 if attendre else 2.5)
+
     BOUTONS = ("red", "yellow", "blue", "up", "down", "left", "right")
 
     def appuyer(self, o):
@@ -783,7 +981,9 @@ class Moteur:
             fenetre = planning.fenetre_active(self.reglages, maintenant)
             prochaine = planning.prochaine_fenetre(self.reglages, maintenant)
             pc = self.plage_en_cours
-            if self.mode_mac:
+            if self.passif:
+                mode = "relais_mac" if self.passif["raison"] == "mac" else "relais_raspberry"
+            elif self.mode_mac:
                 mode = "mode_mac"
             elif t < self.pret_a:
                 mode = "attente_minimad"
@@ -817,6 +1017,8 @@ class Moteur:
                 "version": VERSION,
                 "simulation": self.simulation,
                 "plateforme": commun.PLATEFORME,
+                "passif": self.passif,
+                "raspberry": self.raspberry,
                 "horodatage": t,
                 "maintenant": maintenant.isoformat(timespec="seconds"),
                 "mode": mode,
@@ -879,6 +1081,8 @@ class Moteur:
         threading.Thread(target=self.ecouter_ordres, daemon=True).start()
         threading.Thread(target=self.ecouter_minimad, daemon=True).start()
         threading.Thread(target=self.surveiller, daemon=True).start()
+        if commun.MAC and not self.simulation:
+            threading.Thread(target=self.suivre_raspberry, daemon=True).start()
         while True:
             try:
                 self.tic()

@@ -391,3 +391,36 @@ class TestMoteur(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRelais(unittest.TestCase):
+    """Un seul LumiCalendar pilote : le Raspberry se tait pendant le relais du Mac et reprend sans couper."""
+
+    def test_recaler(self):
+        from lumicalendar import relais
+        e = relais.recaler({"boucle": {"debut": 100.0, "fin": 500.0, "en_cours": True},
+                            "plage_en_cours": {"origine": 50.0}, "pause_depuis": None}, 2.0)
+        self.assertEqual((e["boucle"]["debut"], e["boucle"]["fin"], e["plage_en_cours"]["origine"]), (102, 502, 52))
+        self.assertNotIn("en_cours", e["boucle"])
+
+    def test_raspberry_se_tait_puis_reprend(self):
+        m = moteur.Moteur(simulation=True, port_simulation=1)
+        envoyes = []
+        m.osc.envoyer = lambda *a: envoyes.append(a)
+        m.arret_initial_fait = True
+        t = time.time()
+        boucle = {"memoire": "m0", "sequence": 0, "nom": "x", "debut": t - 10, "fin": t + 400, "pause": 0,
+                  "origine": "manuel"}
+        m.ordre({"action": "relais", "ip": "mac", "horodatage": t})  # Raspberry déjà actif : refusé
+        self.assertIsNone(m.passif)
+        m.ordre({"action": "relais", "prendre": True, "ip": "mac", "horodatage": t})
+        self.assertEqual(m.passif["raison"], "mac")
+        m.ordre({"action": "relais", "ip": "mac", "horodatage": t, "etat": {"boucle": boucle, "manuel": {"memoire": "m0"}}})
+        m.ordre({"action": "stop"})
+        m.envoyer("stop")
+        self.assertEqual(envoyes, [])  # rien ne part vers le MiniMad
+        m.passif["jusqua"] = t - 1
+        m.tic()
+        self.assertIsNone(m.passif)
+        self.assertAlmostEqual(m.boucle["fin"], boucle["fin"], places=2)  # la boucle du Mac continue, pas de Stop
+        self.assertEqual(envoyes, [])

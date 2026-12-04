@@ -112,10 +112,11 @@ def main():
         commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.REGLAGES_DEFAUT)
     empecher_veille()
     m = moteur.Moteur()
-    threading.Thread(target=m.tourner, daemon=True).start()
-    port = lancer_serveur()
-    url = f"http://localhost:{port}/"
     ip = adresse_locale()
+    port = lancer_serveur()
+    m.adresse = f"{ip}:{port}" if ip else None
+    threading.Thread(target=m.tourner, daemon=True).start()
+    url = f"http://localhost:{port}/"
     journal.info("LumiCalendar %s pour Mac : %s (téléphone : http://%s:%s)", VERSION, url, ip, port)
     attendre(url)
     if os.environ.get("LUMI_SANS_FENETRE"):
@@ -137,6 +138,7 @@ def main():
         "global.quit": "Quitter" if francais else "Quit",
         "global.cancel": "Annuler" if francais else "Cancel",
     })
+    m.rendre_main(attendre=True)  # fenêtre fermée : le Raspberry reprend tout de suite, sans couper la boucle
 
 
 if __name__ == "__main__":
