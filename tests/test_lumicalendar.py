@@ -64,10 +64,11 @@ class TestPlanning(unittest.TestCase):
         with self.assertRaises(commun.ErreurReglages):
             reglages(plage(memoire="inconnue"))
         with self.assertRaises(commun.ErreurReglages):
-            reglages(plage(mode_lecture=7))
+            reglages(plage(), memoires=[{"id": "m0", "nom": "M", "sequence": 0, "volume": 1, "mode_lecture": 7}])
 
     def test_mode_liste_compte_toute_la_liste(self):
-        r = reglages(plage(boucles=2, mode_lecture=1), sequences=[
+        r = reglages(plage(boucles=2), memoires=[{"id": "m0", "nom": "M", "sequence": 0, "volume": 1, "mode_lecture": 1}],
+                     sequences=[
             {"index": 0, "nom": "A", "duree": 100}, {"index": 1, "nom": "B", "duree": 50}])
         f = planning.fenetres_du_jour(r, date(2026, 11, 30))[0]
         self.assertEqual((f["fin"] - f["debut"]).total_seconds(), 300)
@@ -77,10 +78,11 @@ class TestPlanning(unittest.TestCase):
         r = commun.valider({"sequences": [{"index": 0, "nom": "A", "duree": 100, "volume": 0.7},
                                           {"index": 1, "nom": "B", "duree": 50, "volume": None}],
                             "mode_export": 0, "plages": [plage(memoire=None, mode_lecture=None, sequence=1)]})
-        self.assertEqual(r["memoires"][0], {"id": "m0", "nom": "A", "sequence": 0, "volume": 0.7})
+        self.assertEqual(r["memoires"][0], {"id": "m0", "nom": "A", "sequence": 0, "volume": 0.7, "mode_lecture": 3})
         self.assertEqual(r["memoires"][1]["volume"], 1.0)
         self.assertEqual(r["plages"][0]["memoire"], "m1")
-        self.assertEqual(r["plages"][0]["mode_lecture"], 0)
+        self.assertEqual(r["memoires"][1]["mode_lecture"], 0)  # v2.6 : le mode passe de la plage à la mémoire
+        self.assertNotIn("mode_lecture", r["plages"][0])
         self.assertNotIn("mode_export", r)
         self.assertNotIn("volume", r["sequences"][0])
 
@@ -137,7 +139,7 @@ class TestMoteur(unittest.TestCase):
             time.sleep(0.05)
 
     def test_play_continu_pause_stop(self):
-        self.m.ordre({"action": "play", "memoire": "a"})
+        self.m.ordre({"action": "play", "memoire": "a", "mode": 0})
         self.tourner(2.4)
         self.m.ordre({"action": "pause"})
         self.tourner(1.2)  # en pause : pas de relance
@@ -145,7 +147,7 @@ class TestMoteur(unittest.TestCase):
         self.m.ordre({"action": "stop"})
         msgs = self.recus()
         adresses = [a for a, _ in msgs]
-        self.assertEqual(adresses.count("/replay"), 3 + 1)  # 3 boucles + le replay du stop
+        self.assertEqual(adresses.count("/replay"), 1 + 1)  # le MiniMad boucle seul + le replay du stop
         self.assertEqual(adresses[-2:], ["/replay", "/pause"])  # stop = début (noir) puis pause
         self.assertIn("/play", adresses)
         self.assertEqual(adresses.count("/master_audio_level"), 1)
@@ -159,7 +161,8 @@ class TestMoteur(unittest.TestCase):
         self.assertEqual([v for a, v in msgs if a == "/master_audio_level"], [[0.6], [0.3], [0.9]])
         self.assertEqual([v for a, v in msgs if a == "/media_index"], [[1], [2], [1]])
         self.assertFalse(any(a.startswith("/master_luminosity") for a, _ in msgs))
-        self.assertFalse(any(a.startswith("/playback_mode") for a, _ in msgs))  # Play ne change pas le mode
+        # le mode de la mémoire part avant chaque lancement
+        self.assertEqual([a for a, _ in msgs if a.startswith("/playback_mode")], ["/playback_mode/3"] * 3)
 
     def test_journal_en_anglais(self):
         r = commun.lire_reglages()
@@ -179,11 +182,13 @@ class TestMoteur(unittest.TestCase):
         self.m.ordre({"action": "stop"})
         self.recus()
         self.m.ordre({"action": "play", "memoire": "a"})
-        self.assertEqual([a for a, _ in self.recus()], ["/replay", "/play"])
+        self.assertEqual([a for a, _ in self.recus()], ["/playback_mode/3", "/replay", "/play"])
 
-    def ecrire_plage(self, **k):
+    def ecrire_plage(self, mode_lecture=3, **k):
         maintenant = datetime.now()
         r = commun.lire_reglages()
+        for m in r["memoires"]:
+            m["mode_lecture"] = mode_lecture
         r["plages"] = [plage(debut=maintenant.strftime("%H:%M"), **dict({"memoire": "a"}, **k))]
         commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
         if maintenant.second > 55:
@@ -208,13 +213,14 @@ class TestMoteur(unittest.TestCase):
         self.assertEqual(adresses.count("/replay"), 2)  # puis un seul lancement : le MiniMad boucle seul
         self.assertGreaterEqual(self.m.plage_en_cours["jouees"] - 1, 2 - 1)
 
-    def test_mode_envoye_seulement_s_il_change(self):
+    def test_mode_envoye_avant_chaque_lancement(self):
         self.ecrire_plage(boucles=500, mode_lecture=3)
-        self.tourner(0.3)
-        self.m.plage_en_cours = None  # nouvelle plage, même mode
-        self.tourner(0.3)
+        self.tourner(2.4)
         adresses = [a for a, _ in self.recus()]
-        self.assertEqual(adresses.count("/playback_mode/3"), 1)
+        lancements = [i for i, a in enumerate(adresses) if a == "/replay" and adresses[i + 1:i + 2] != ["/pause"]]
+        self.assertGreaterEqual(len(lancements), 2)
+        for i in lancements:  # chaque lancement est précédé du mode « une fois puis noir »
+            self.assertIn("/playback_mode/3", adresses[max(0, i - 3):i])
 
     def test_reprendre_attend_la_grille(self):
         # séquence de 2 s : les boucles partent à début + 0, 2, 4… s ; jamais entre deux
@@ -261,8 +267,11 @@ class TestMoteur(unittest.TestCase):
         self.assertEqual(adresses.count("/replay"), 1)  # le MiniMad boucle seul
         self.assertIsNotNone(self.m.manuel)
 
-    def test_play_suit_le_dernier_mode(self):
-        self.m.appliquer_mode(0)  # dernier mode envoyé : le MiniMad boucle seul
+    def test_play_suit_le_mode_de_la_memoire(self):
+        r = commun.lire_reglages()
+        r["memoires"][0]["mode_lecture"] = 0  # mémoire « a » : le MiniMad boucle seul
+        commun.ecrire_json_sur(commun.FICHIER_REGLAGES, commun.valider(r))
+        self.m.recharger_si_modifie()
         self.recus()
         self.m.ordre({"action": "play", "memoire": "a"})
         self.tourner(2.5)
@@ -391,3 +400,36 @@ class TestMoteur(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRelais(unittest.TestCase):
+    """Un seul LumiCalendar pilote : le Raspberry se tait pendant le relais du Mac et reprend sans couper."""
+
+    def test_recaler(self):
+        from lumicalendar import relais
+        e = relais.recaler({"boucle": {"debut": 100.0, "fin": 500.0, "en_cours": True},
+                            "plage_en_cours": {"origine": 50.0}, "pause_depuis": None}, 2.0)
+        self.assertEqual((e["boucle"]["debut"], e["boucle"]["fin"], e["plage_en_cours"]["origine"]), (102, 502, 52))
+        self.assertNotIn("en_cours", e["boucle"])
+
+    def test_raspberry_se_tait_puis_reprend(self):
+        m = moteur.Moteur(simulation=True, port_simulation=1)
+        envoyes = []
+        m.osc.envoyer = lambda *a: envoyes.append(a)
+        m.arret_initial_fait = True
+        t = time.time()
+        boucle = {"memoire": "m0", "sequence": 0, "nom": "x", "debut": t - 10, "fin": t + 400, "pause": 0,
+                  "origine": "manuel"}
+        m.ordre({"action": "relais", "ip": "mac", "horodatage": t})  # Raspberry déjà actif : refusé
+        self.assertIsNone(m.passif)
+        m.ordre({"action": "relais", "prendre": True, "ip": "mac", "horodatage": t})
+        self.assertEqual(m.passif["raison"], "mac")
+        m.ordre({"action": "relais", "ip": "mac", "horodatage": t, "etat": {"boucle": boucle, "manuel": {"memoire": "m0"}}})
+        m.ordre({"action": "stop"})
+        m.envoyer("stop")
+        self.assertEqual(envoyes, [])  # rien ne part vers le MiniMad
+        m.passif["jusqua"] = t - 1
+        m.tic()
+        self.assertIsNone(m.passif)
+        self.assertAlmostEqual(m.boucle["fin"], boucle["fin"], places=2)  # la boucle du Mac continue, pas de Stop
+        self.assertEqual(envoyes, [])

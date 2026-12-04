@@ -24,8 +24,14 @@ def mode(index):
     return MODES_LECTURE.get(index, MODES_LECTURE[3])
 
 
+def mode_memoire(reglages, ident_memoire):
+    """Index du mode de lecture de la mémoire (3 : une fois puis noir, par défaut)."""
+    m = memoire(reglages, ident_memoire) or {}
+    return m.get("mode_lecture", 3)
+
+
 def mode_plage(reglages, plage):
-    return mode(plage.get("mode_lecture", 3))
+    return mode(mode_memoire(reglages, plage.get("memoire")))
 
 
 def duree_boucle(reglages, ident_memoire, index_mode):
@@ -37,7 +43,7 @@ def duree_boucle(reglages, ident_memoire, index_mode):
 
 
 def duree_plage(reglages, plage):
-    return duree_boucle(reglages, plage.get("memoire"), plage.get("mode_lecture", 3))
+    return duree_boucle(reglages, plage.get("memoire"), mode_memoire(reglages, plage.get("memoire")))
 
 
 def fin_prevue(reglages, plage, debut):

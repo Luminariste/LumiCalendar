@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
 .DS_Store
+mac/.venv/
+mac/build/
+mac/dist/
+mac/icone.iconset/
+mac/LumiCalendar.icns

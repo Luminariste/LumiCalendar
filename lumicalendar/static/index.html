@@ -212,6 +212,10 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
           <div><b id="cRestantes">–</b><span data-t="compte_restantes"></span></div>
           <div><b id="cFin">–</b><span data-t="compte_fin"></span></div>
         </div>
+        <div id="blocRelais" hidden style="margin-top:12px">
+          <div class="ligne"><span data-t="relais" data-aide="aide_relais"></span><b id="texteRelais">–</b></div>
+          <div class="boutons"><button class="b principal" id="btRelais"></button></div>
+        </div>
         <div class="boutons choix" id="blocReprendre" hidden>
           <button class="b" id="btReprendre"><span data-t="bt_reprendre_heure"></span><small data-t="bt_reprendre_heure_d"></small></button>
           <button class="b" id="btReprendreMaintenant"><span data-t="bt_reprendre_maintenant"></span><small data-t="bt_reprendre_maintenant_d"></small></button>
@@ -359,15 +363,26 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
         <h2 data-t="heure" data-aide="aide_heure"></h2>
         <div class="ligne"><span data-t="heure_pi"></span><b class="num" id="heurePi">–</b></div>
         <div class="ligne"><span data-t="heure_tel"></span><b class="num" id="heureTel">–</b></div>
-        <div class="boutons"><button class="b" id="btHeure" data-t="bt_heure"></button></div>
+        <div class="boutons" data-pi><button class="b" id="btHeure" data-t="bt_heure"></button></div>
       </div>
       <div class="carte">
-        <h2>Raspberry</h2>
-        <div class="ligne"><span data-t="temperature"></span><b class="num" id="temperature">–</b></div>
-        <div class="ligne"><span data-t="alimentation"></span><b id="alim">–</b></div>
+        <h2 data-t="carte_systeme"></h2>
+        <div class="ligne" data-pi><span data-t="temperature"></span><b class="num" id="temperature">–</b></div>
+        <div class="ligne" data-pi><span data-t="alimentation"></span><b id="alim">–</b></div>
+        <div class="ligne" data-mac hidden><span data-t="veille" data-aide="aide_veille"></span><b id="veille">–</b></div>
         <div class="ligne"><span>Version</span><b id="version">–</b></div>
       </div>
-      <div class="carte">
+      <div class="carte" data-mac hidden>
+        <h2 data-t="carte_raspberry" data-aide="aide_raspberry"></h2>
+        <label for="ipRaspberry" style="margin-top:0" data-t="ip_raspberry"></label><input id="ipRaspberry" class="num" inputmode="decimal" value="192.168.0.150">
+        <div class="boutons"><button class="b" id="btRecuperer" data-t="bt_recuperer"></button><button class="b" id="btEnvoyerPi" data-t="bt_envoyer_pi"></button></div>
+      </div>
+      <div class="carte" data-mac hidden>
+        <h2 data-t="acces_ssh" data-aide="aide_ssh"></h2>
+        <label for="mdpMinimad" style="margin-top:0" data-t="mdp_minimad"></label><input id="mdpMinimad" type="password" placeholder="raspberry" autocomplete="off">
+        <div class="boutons"><button class="b" id="btCle" data-t="bt_cle"></button></div>
+      </div>
+      <div class="carte" data-pi>
         <h2 data-t="maj" data-aide="aide_maj"></h2>
         <a class="b" style="display:inline-flex;margin-bottom:12px" href="https://github.com/Luminariste/LumiCalendar/archive/refs/heads/main.zip" target="_blank" rel="noopener" data-t="lien_zip"></a>
         <label for="fichierMaj" data-t="fichier_zip"></label><input type="file" id="fichierMaj" accept=".zip,application/zip">
@@ -410,7 +425,6 @@ code{background:var(--carte2);border:1px solid var(--bord);padding:1px 5px;borde
     <label class="case" style="margin-top:10px"><input type="checkbox" id="pEteint"> <span data-t="eteint_journee"></span></label></div>
   <div id="pBlocLecture">
     <label for="pMemoire" data-t="memoire"></label><select id="pMemoire"></select>
-    <label for="pMode" data-t="mode_lecture"></label><select id="pMode"></select>
     <div class="deux">
       <div><label for="pDebut" data-t="debut"></label><input id="pDebut" type="time" class="num"></div>
       <div><label for="pPause" data-t="pause_boucles"></label><input id="pPause" type="number" min="0" step="0.1" inputmode="decimal" class="num"></div>
@@ -477,6 +491,13 @@ fr:{
   affichage:"Affichage",theme:"Thème de cet appareil",theme_auto:"Automatique",theme_clair:"Clair (plein jour)",theme_sombre:"Sombre (nuit)",
   heure:"Heure",heure_pi:"Heure du Raspberry",heure_tel:"Heure de cet appareil",bt_heure:"Régler le Raspberry sur cette heure",
   aide_heure:"Le module RTC garde l'heure pendant les coupures. Le planning suit l'heure du Raspberry.",
+  carte_systeme:"Raspberry",veille:"Veille du Mac",veille_ok:"Empêchée",veille_ko:"Possible",
+  aide_veille:"Le Mac ne se met pas en veille tant que LumiCalendar est ouvert. Écran rabattu, il s'endort quand même.",
+  carte_raspberry:"Raspberry",ip_raspberry:"Adresse du Raspberry",bt_recuperer:"Récupérer son planning",bt_envoyer_pi:"Lui envoyer ce planning",
+  aide_raspberry:"Copie tout le planning (plages, mémoires, séquences, réglages) entre ce Mac et le Raspberry. Un seul des deux doit piloter le MiniMad.",
+  recuperer_q:"Remplacer le planning de ce Mac par celui du Raspberry ?",envoyer_pi_q:"Remplacer le planning du Raspberry par celui de ce Mac ?",recupere:"Planning récupéré",envoye_pi:"Planning envoyé au Raspberry",
+  acces_ssh:"Accès SSH au MiniMad",mdp_minimad:"Mot de passe du MiniMad",bt_cle:"Autoriser ce Mac",cle_envoyee:"Autorisation en cours, voir le journal",
+  aide_ssh:"Une seule fois par Mac. Sert à Redémarrer le MiniMad, au mode Mac et à la reprise sans coupure. Le mot de passe n'est pas enregistré.",
   temperature:"Température",alimentation:"Alimentation",alim_ok:"OK",alim_ko:"Problème ({v})",
   maj:"Mise à jour sans internet",aide_maj:"Sur ton téléphone (en 4G), télécharge le .zip de la nouvelle version depuis GitHub, puis choisis-le ici. Le planning est conservé.",
   fichier_zip:"Fichier .zip",bt_maj:"Installer la mise à jour",maintenance:"Maintenance",bt_reboot_minimad:"Redémarrer le MiniMad",bt_eteindre:"Éteindre l'installation",
@@ -488,6 +509,13 @@ fr:{
   // textes calculés
   rpi_injoignable:"Raspberry injoignable",rpi_injoignable_d:"Vérifie que tu es sur le wifi de l'installation.",
   moteur_arrete:"Moteur arrêté",moteur_arrete_d:"Il redémarre normalement seul en quelques secondes. Sinon : sudo systemctl restart lumi-moteur",
+  m_relais_mac:"Piloté par le Mac",d_relais_mac:"Le Mac ({ip}) pilote le MiniMad. Ce Raspberry reprend seul si le Mac s'arrête.",
+  m_relais_rpi:"Le Raspberry pilote",d_relais_rpi:"Ce Mac n'envoie rien au MiniMad.",
+  relais:"Mac",aide_relais:"Un seul des deux pilote le MiniMad. Le Raspberry se tait quand le Mac prend la main, et la reprend seul si le Mac est quitté, s'endort ou quitte le wifi (20 s), sans couper la boucle en cours.",
+  r_injoignable:"Injoignable",r_pilote:"Pilote le MiniMad",r_attend:"En attente",r_arrete:"Arrêté",r_ancien:"Version {v} : mets-le à jour",
+  bt_prendre:"Prendre la main",bt_rendre:"Rendre la main au Raspberry",bt_reprendre_main:"Reprendre la main",
+  prendre_q:"Ce Mac pilote le MiniMad, le Raspberry se tait. La boucle en cours continue. Prendre la main ?",
+  rendre_q:"Rendre la main au Raspberry ? La boucle en cours continue.",reprendre_main_q:"Reprendre la main ? Le Mac se taira, la boucle en cours continue.",
   m_mode_mac:"Mode Mac",d_mode_mac:"Art-Net du MiniMad coupé, planning suspendu. Fin automatique à {h}.",
   mode_mac:"Travail sur Mac (MadMapper)",bt_mac:"Couper l'Art-Net du MiniMad",bt_mac_fin:"Rendre la main au MiniMad",bt_mac_prolonger:"Prolonger de 4 h",
   aide_mode_mac:"Coupe la sortie Art-Net du MiniMad : seul le Mac pilote les lumières, sans débrancher le câble. Le MiniMad reste allumé et joignable. Le planning est suspendu jusqu'à « Rendre la main », puis reprend à sa prochaine boucle prévue. Fin automatique au bout de 4 h. Débrancher puis rebrancher le MiniMad rétablit aussi son Art-Net.",
@@ -557,6 +585,13 @@ en:{
   affichage:"Display",theme:"Theme on this device",theme_auto:"Automatic",theme_clair:"Light (daytime)",theme_sombre:"Dark (night)",
   heure:"Clock",heure_pi:"Raspberry time",heure_tel:"This device's time",bt_heure:"Set the Raspberry to this time",
   aide_heure:"The RTC module keeps the time during power cuts. The schedule follows the Raspberry's clock.",
+  carte_systeme:"Raspberry",veille:"Mac sleep",veille_ok:"Prevented",veille_ko:"Possible",
+  aide_veille:"The Mac does not sleep while LumiCalendar is open. With the lid closed, it sleeps anyway.",
+  carte_raspberry:"Raspberry",ip_raspberry:"Raspberry address",bt_recuperer:"Get its schedule",bt_envoyer_pi:"Send it this schedule",
+  aide_raspberry:"Copies the whole schedule (time slots, memories, sequences, settings) between this Mac and the Raspberry. Only one of them should drive the MiniMad.",
+  recuperer_q:"Replace this Mac's schedule with the Raspberry's?",envoyer_pi_q:"Replace the Raspberry's schedule with this Mac's?",recupere:"Schedule retrieved",envoye_pi:"Schedule sent to the Raspberry",
+  acces_ssh:"MiniMad SSH access",mdp_minimad:"MiniMad password",bt_cle:"Allow this Mac",cle_envoyee:"Authorizing, see the log",
+  aide_ssh:"Once per Mac. Used for Restart the MiniMad, Mac mode and uncut resume. The password is not saved.",
   temperature:"Temperature",alimentation:"Power supply",alim_ok:"OK",alim_ko:"Problem ({v})",
   maj:"Offline update",aide_maj:"On your phone (on 4G), download the new version's .zip from GitHub, then choose it here. The schedule is kept.",
   fichier_zip:".zip file",bt_maj:"Install the update",maintenance:"Maintenance",bt_reboot_minimad:"Restart the MiniMad",bt_eteindre:"Shut down the installation",
@@ -567,6 +602,13 @@ en:{
   plage_active:"Slot active",supprimer:"Delete",
   rpi_injoignable:"Raspberry unreachable",rpi_injoignable_d:"Check that you are on the installation's wifi.",
   moteur_arrete:"Engine stopped",moteur_arrete_d:"It normally restarts on its own within seconds. Otherwise: sudo systemctl restart lumi-moteur",
+  m_relais_mac:"Driven by the Mac",d_relais_mac:"The Mac ({ip}) drives the MiniMad. This Raspberry takes over if the Mac stops.",
+  m_relais_rpi:"The Raspberry drives",d_relais_rpi:"This Mac sends nothing to the MiniMad.",
+  relais:"Mac",aide_relais:"Only one of them drives the MiniMad. The Raspberry goes silent when the Mac takes over, and takes back control by itself if the Mac quits, sleeps or leaves the wifi (20 s), without cutting the current loop.",
+  r_injoignable:"Unreachable",r_pilote:"Drives the MiniMad",r_attend:"Waiting",r_arrete:"Stopped",r_ancien:"Version {v}: update it",
+  bt_prendre:"Take control",bt_rendre:"Hand back to the Raspberry",bt_reprendre_main:"Take back control",
+  prendre_q:"This Mac drives the MiniMad, the Raspberry goes silent. The current loop continues. Take control?",
+  rendre_q:"Hand back to the Raspberry? The current loop continues.",reprendre_main_q:"Take back control? The Mac will go silent, the current loop continues.",
   m_mode_mac:"Mac mode",d_mode_mac:"MiniMad Art-Net cut, schedule suspended. Ends automatically at {h}.",
   mode_mac:"Working on the Mac (MadMapper)",bt_mac:"Cut the MiniMad Art-Net",bt_mac_fin:"Hand back to the MiniMad",bt_mac_prolonger:"Extend by 4 h",
   aide_mode_mac:"Cuts the MiniMad Art-Net output: only the Mac drives the lights, no need to unplug the cable. The MiniMad stays on and reachable. The schedule is suspended until “Hand back”, then resumes at its next scheduled loop. Ends automatically after 4 h. Unplugging and replugging the MiniMad also restores its Art-Net.",
@@ -603,6 +645,17 @@ const MODES = {
   3:{nom:"Play media once and blackout",seul:false,liste:false},
   4:{nom:"Play media once and freeze",seul:false,liste:false},
 };
+// Application Mac : mêmes écrans, quelques textes changent (le Mac remplace le Raspberry).
+const TEXTES_MAC={
+ fr:{relais:"Raspberry",carte_systeme:"Mac",heure_pi:"Heure du Mac",aide_heure:"Le planning suit l'heure du Mac.",avert_heure:"L'heure du Mac est décalée par rapport à cet appareil.",
+  rpi_injoignable:"Mac injoignable",rpi_injoignable_d:"Vérifie que LumiCalendar est ouvert sur le Mac et que tu es sur le même wifi.",
+  bt_eteindre:"Éteindre le MiniMad",eteindre_q:"Éteindre le MiniMad ? Le Mac reste allumé.",
+  aide_eteindre:"Éteindre : le MiniMad s'éteint proprement. Attends que sa LED verte clignote 6 fois avant de couper le courant."},
+ en:{relais:"Raspberry",carte_systeme:"Mac",heure_pi:"Mac time",aide_heure:"The schedule follows the Mac's clock.",avert_heure:"The Mac's clock differs from this device.",
+  rpi_injoignable:"Mac unreachable",rpi_injoignable_d:"Check that LumiCalendar is open on the Mac and that you are on the same wifi.",
+  bt_eteindre:"Shut down the MiniMad",eteindre_q:"Shut down the MiniMad? The Mac stays on.",
+  aide_eteindre:"Shut down: the MiniMad shuts down cleanly. Wait for its green LED to blink 6 times before cutting the power."}};
+let PLATEFORME="pi";
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const api = window.LUMI_API || {
@@ -615,7 +668,7 @@ function lireLocal(cle){try{return localStorage.getItem(cle)||"";}catch(e){retur
 function ecrireLocal(cle,v){try{localStorage.setItem(cle,v);}catch(e){}}
 let LANGUE = lireLocal("lumi-langue") || ((navigator.language||"fr").startsWith("fr")?"fr":"en");
 if(!TEXTES[LANGUE])LANGUE="fr";
-function t(cle,p){let s=TEXTES[LANGUE][cle]??TEXTES.fr[cle]??cle;if(p&&typeof s==="string")for(const k in p)s=s.split("{"+k+"}").join(p[k]);return s;}
+function t(cle,p){let s=(PLATEFORME==="mac"?TEXTES_MAC[LANGUE]?.[cle]??TEXTES_MAC.fr[cle]:undefined)??TEXTES[LANGUE][cle]??TEXTES.fr[cle]??cle;if(p&&typeof s==="string")for(const k in p)s=s.split("{"+k+"}").join(p[k]);return s;}
 function traduire(){
   document.documentElement.lang=LANGUE;
   $$("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
@@ -673,7 +726,8 @@ const seqDe = i => R?.sequences.find(s=>s.index===i);
 const memDe = id => R?.memoires.find(m=>m.id===id);
 const memNom = id => (memDe(id)||{}).nom || "–";
 const modeTexte = i => i==null ? "–" : `${i} · ${MODES[i]?.nom||"?"}`;
-function dureeBoucle(memId, mode){
+const memMode = id => memDe(id)?.mode_lecture ?? 3;
+function dureeBoucle(memId, mode=memMode(memId)){
   if(MODES[mode]?.liste)return R.sequences.reduce((x,s)=>x+(+s.duree||0),0);
   const m=memDe(memId);return m?((seqDe(m.sequence)||{}).duree||0):0;
 }
@@ -681,6 +735,24 @@ function dureeBoucle(memId, mode){
 // ---------- onglets ----------
 function ouvrirOnglet(nom){$$("nav.onglets button").forEach(x=>x.classList.toggle("actif",x.dataset.onglet===nom));$$("main section").forEach(s=>s.classList.toggle("actif",s.id===nom));window.scrollTo(0,0);}
 $$("nav.onglets button").forEach(b=>b.onclick=()=>{fermerBulle();ouvrirOnglet(b.dataset.onglet);});
+
+// ---------- relais Mac / Raspberry ----------
+let ACTION_RELAIS=null;
+function afficherRelais(){
+  const p=E.passif,r=E.raspberry,bt=$("#btRelais");ACTION_RELAIS=null;
+  if(E.plateforme!=="mac"){
+    $("#blocRelais").hidden=!(p&&p.raison==="mac");
+    if(p){$("#texteRelais").textContent=t(p.reprise?"r_attend":"m_relais_mac");ACTION_RELAIS=p.reprise?null:"reprendre";}
+  }else{
+    $("#blocRelais").hidden=!r;if(!r)return;
+    const v=(r.version||"9").split(".").map(Number),ancien=v[0]<2||(v[0]===2&&v[1]<6);
+    $("#texteRelais").textContent=!r.joignable?t("r_injoignable"):!r.actif?t("r_arrete"):ancien?t("r_ancien",{v:r.version}):r.attend?t("r_attend"):t("r_pilote");
+    ACTION_RELAIS=p?"prendre":(r.joignable&&r.attend?"rendre":null);
+  }
+  bt.hidden=!ACTION_RELAIS;bt.className=ACTION_RELAIS==="rendre"?"b":"b principal";if(ACTION_RELAIS)bt.textContent=t({prendre:"bt_prendre",rendre:"bt_rendre",reprendre:"bt_reprendre_main"}[ACTION_RELAIS]);
+}
+$("#btRelais").onclick=async()=>{const a=ACTION_RELAIS;if(!a||!await demander(t(a+(a==="reprendre"?"_main_q":"_q"))))return;
+  ordre({action:{prendre:"prendre_main",rendre:"rendre_main",reprendre:"relais_reprendre"}[a]},t("demande_envoyee"));};
 
 // ---------- état ----------
 async function rafraichirEtat(){ try{ E = await api.get("/api/etat"); E._recu=Date.now()/1000; }catch(e){ E=null; } afficherEtat(); }
@@ -692,20 +764,25 @@ function afficherEtat(){
   if(!E){$("#texteMode").textContent=t("rpi_injoignable");$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent=t("rpi_injoignable_d");return;}
   if(!E.moteur_actif){$("#texteMode").textContent=t("moteur_arrete");$("#pastilleMode").className="pastille rouge";$("#detailMode").textContent=t("moteur_arrete_d");return;}
   $("#horloge").textContent=E.maintenant.slice(11,16);
+  if((E.plateforme||"pi")!==PLATEFORME){PLATEFORME=E.plateforme||"pi";
+    $$("[data-pi]").forEach(e=>e.hidden=PLATEFORME==="mac");$$("[data-mac]").forEach(e=>e.hidden=PLATEFORME!=="mac");
+    traduire();if(R)afficherTout();}
   $("#heurePi").textContent=E.maintenant.slice(11,19)+" "+E.maintenant.slice(8,10)+"/"+E.maintenant.slice(5,7);
   $("#avertHeure").hidden = Math.abs(E.horodatage - tel.getTime()/1000) < 90;
-  const modes={mode_mac:["m_mode_mac","bleu"],attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],attente_boucle:["m_attente_boucle","jaune"],planning:["m_planning","vert"],repos:["m_repos",""]};
+  const modes={relais_mac:["m_relais_mac","bleu"],relais_raspberry:["m_relais_rpi","bleu"],mode_mac:["m_mode_mac","bleu"],attente_minimad:["m_attente","jaune"],pause:["m_pause","jaune"],manuel:["m_manuel","bleu"],suspendu:["m_suspendu","rouge"],attente_boucle:["m_attente_boucle","jaune"],planning:["m_planning","vert"],repos:["m_repos",""]};
   const [cle,couleur]=modes[E.mode]||[E.mode,""];
   $("#texteMode").textContent=t(cle);$("#pastilleMode").className="pastille "+couleur;
   let detail="";
-  if(!modeChoisi&&E.niveaux?.mode_lecture!=null){$("#cMode").value=String(E.niveaux.mode_lecture);modeChoisi=true;}
   const mac=E.mode_mac;
   $("#macOff").hidden=!!mac;$("#macOn").hidden=!mac;
-  ["#btPlay","#btPause","#btStop"].forEach(x=>$(x).disabled=!!mac);
+  ["#btPlay","#btPause","#btStop"].forEach(x=>$(x).disabled=!!mac||!!E.passif);
+  afficherRelais();
   if(mac){$("#btMacFin").disabled=$("#btMacProlonger").disabled=mac.fin_en_cours;
     $("#macMinimads").innerHTML=mac.fin_en_cours?`<div class="doux">${h(t("mac_fin_en_cours"))}</div>`:(R?.minimads||[]).map(m=>{const x=(mac.minimads||[]).find(y=>y.nom===m.nom);
       return `<div class="ligne"><span><span class="pastille ${x?(x.ok?"bleu":"rouge"):"jaune"}" style="display:inline-block;margin-right:8px"></span>${h(m.nom)}</span><span class="${x&&!x.ok?"":"doux"}">${h(x?(x.ok?t("mac_ok"):x.erreur):t("mac_attente"))}</span></div>`;}).join("");}
   if(E.mode==="mode_mac")detail=t("d_mode_mac",{h:hmTs(mac.jusqua)});
+  if(E.mode==="relais_mac")detail=t("d_relais_mac",{ip:E.passif.ip||"?"});
+  if(E.mode==="relais_raspberry")detail=t("d_relais_rpi");
   else if(E.mode==="attente_minimad")detail=t("d_attente",{s:E.pret_dans});
   else if(E.mode==="pause")detail=t("d_pause");
   else if(E.mode==="manuel")detail=t(MODES[E.niveaux?.mode_lecture]?.seul===false?"d_manuel_1":"d_manuel",{nom:E.boucle?.nom||memNom(E.manuel?.memoire)});
@@ -736,6 +813,7 @@ function afficherEtat(){
   $("#appareils").innerHTML=(E.appareils||[]).map(a=>`<div class="ligne"><span style="color:var(--texte)"><span class="pastille ${a.joignable?"vert":"rouge"}" style="display:inline-block;margin-right:8px"></span>${h(a.nom)}</span><span class="num">${h(a.ip)}</span></div>`).join("")||h(t("verif"));
   const s=E.systeme||{};
   $("#temperature").textContent=s.temperature!=null?s.temperature+" °C":"–";
+  $("#veille").textContent=s.veille_bloquee?t("veille_ok"):t("veille_ko");
   $("#alim").textContent=s.alimentation==null?"–":s.alimentation==="0x0"?t("alim_ok"):t("alim_ko",{v:s.alimentation});
   $("#journal").innerHTML=(E.evenements||[]).slice().reverse().map(ev=>`<div class="${ev.alerte?"alerte":""}"><span class="doux num">${ev.t.slice(8,10)}/${ev.t.slice(5,7)} ${ev.t.slice(11,19)}</span> ${h(ev.texte)}</div>`).join("");
   $("#version").textContent=`${E.version}${E.simulation?" · simulation":""}`;$("#versionMaj").textContent=E.version;
@@ -746,9 +824,9 @@ function afficherEtat(){
 $("#btSync").onclick=()=>ordre({action:"etat_minimad"},t("demande_envoyee"));
 $("#btReprendre").onclick=()=>ordre({action:"reprendre"},t("planning_repris"));
 $("#btReprendreMaintenant").onclick=()=>ordre({action:"reprendre",maintenant:true},t("planning_repris"));
-let modeChoisi=false;
-$("#cMode").addEventListener("change",()=>{modeChoisi=true;});
-$("#btPlay").onclick=()=>{volApercu=null;modeChoisi=true;ordre({action:"play",memoire:$("#cMemoire").value,mode:+$("#cMode").value},"Play");};
+
+
+$("#btPlay").onclick=()=>{volApercu=null;ordre({action:"play",memoire:$("#cMemoire").value,mode:+$("#cMode").value},"Play");};
 $("#btPause").onclick=()=>ordre({action:"pause"},"Pause");
 $("#btMac").onclick=async()=>{if(E?.boucle?.en_cours&&!await demander(t("mac_q")))return;ordre({action:"mode_mac"},t("mac_envoye"));};
 $("#btMacFin").onclick=()=>ordre({action:"mode_mac_fin"},t("mac_rendu"));
@@ -766,7 +844,7 @@ function afficherVolume(){
   info.hidden=true;
   if(!glisse&&actuel!=null){$("#cVolume").value=Math.round(actuel*100);$("#cVolumeTexte").textContent=pct(actuel);}
 }
-$("#cMemoire").addEventListener("change",()=>{const m=memDe($("#cMemoire").value);volApercu=m?m.volume:null;afficherVolume();});
+$("#cMemoire").addEventListener("change",()=>{const m=memDe($("#cMemoire").value);volApercu=m?m.volume:null;afficherVolume();$("#cMode").value=String(memMode($("#cMemoire").value));});
 $("#cVolume").addEventListener("input",()=>{volApercu=null;$("#volInfo").hidden=true;glisse=true;$("#cVolumeTexte").textContent=$("#cVolume").value+" %";});
 $("#cVolume").addEventListener("change",()=>{glisse=false;ordre({action:"volume",valeur:$("#cVolume").value/100},t("volume_envoye",{v:$("#cVolume").value}));});
 $$("[data-pas]").forEach(b=>b.onclick=()=>{volApercu=null;$("#volInfo").hidden=true;const c=$("#cVolume");c.value=Math.max(0,Math.min(100,+c.value+ +b.dataset.pas));$("#cVolumeTexte").textContent=c.value+" %";ordre({action:"volume",valeur:c.value/100},t("volume_envoye",{v:c.value}));});
@@ -818,9 +896,9 @@ function afficherPlanning(){
       (p.jours.length===7?t("tous_les_jours"):p.jours.length?p.jours.map(j=>jn[j].slice(0,3)).join(" · "):t("aucun_jour"));
     const mem=memDe(p.memoire);
     const corps=p.eteint?`<div class="horaire">${h(t("eteint"))}</div>`:
-      `<div class="horaire">${p.debut} → ${texteHeure(finPrevue(p.debut,p.boucles,p.pause||0,dureeBoucle(p.memoire,p.mode_lecture)))}</div>
+      `<div class="horaire">${p.debut} → ${texteHeure(finPrevue(p.debut,p.boucles,p.pause||0,dureeBoucle(p.memoire)))}</div>
        <div class="doux">${h(p.boucles>1?t("boucles_n",{n:p.boucles}):t("boucle_1"))}${p.pause?" · "+h(t("pause_s",{s:p.pause})):""} · ${h(mem?mem.nom+" · "+pct(mem.volume):"–")}</div>
-       <div class="doux">${h(modeTexte(p.mode_lecture))}</div>`;
+       <div class="doux">${h(modeTexte(memMode(p.memoire)))}</div>`;
     const on=p.active!==false;
     return `<div class="carte plage ${on?"":"inactive"}" data-id="${h(p.id)}" tabindex="0" role="button"><div class="titre"><span>${h(p.nom||t("plage"))}</span><span class="etiquette">${h(quand)}</span></div>${corps}
       <div class="pied"><button class="interrupteur" role="switch" aria-checked="${on}" data-bascule="${h(p.id)}"><i></i><span>${h(on?t("active"):t("desactivee"))}</span></button></div></div>`;
@@ -838,27 +916,25 @@ function ouvrirPlage(p,nouvelle){
   $("#pDate").value=p.date||"";$("#pEteint").checked=!!p.eteint;
   $("#pDebut").value=p.debut||"17:30";$("#pBoucles").value=p.boucles||1;$("#pPause").value=p.pause||0;
   optionsMemoires($("#pMemoire"),p.memoire??R.memoires[0]?.id);
-  optionsModes($("#pMode"),p.mode_lecture);
   $("#pActive").checked=p.active!==false;majActive();$("#pSupprimer").hidden=!!nouvelle;
   majPlageForm();$("#modalePlage").classList.add("visible");
 }
 function majPlageForm(){
   $("#pBlocLecture").hidden=$("#pEteint").checked&&!$("#pBlocDate").hidden;
-  const mode=+$("#pMode").value, db=dureeBoucle($("#pMemoire").value,mode), n=Math.max(1,+$("#pBoucles").value||1), pause=+$("#pPause").value||0;
+  const mode=memMode($("#pMemoire").value), db=dureeBoucle($("#pMemoire").value), n=Math.max(1,+$("#pBoucles").value||1), pause=+$("#pPause").value||0;
   $("#pFinPrevue").innerHTML=db?`${h(t("fin_prevue"))} <b class="num">${texteHeure(finPrevue($("#pDebut").value,n,pause,db))}</b><br><span class="doux">${n} × ${duree(db)}${MODES[mode].liste?" "+h(t("toute_liste")):""}${pause?" "+h(t("pauses_de",{s:pause})):""}</span>`:h(t("choisis_memoire"));
 }
-["#pEteint","#pDebut","#pBoucles","#pPause","#pMemoire","#pMode"].forEach(s=>{$(s).addEventListener("input",majPlageForm);$(s).addEventListener("change",majPlageForm);});
+["#pEteint","#pDebut","#pBoucles","#pPause","#pMemoire"].forEach(s=>{$(s).addEventListener("input",majPlageForm);$(s).addEventListener("change",majPlageForm);});
 function majActive(){$("#pActiveTexte").textContent=$("#pActive").checked?t("active"):t("desactivee");}
 $("#pActive").addEventListener("change",majActive);
 $("#pMoins").onclick=()=>{$("#pBoucles").value=Math.max(1,(+$("#pBoucles").value||1)-1);majPlageForm();};
 $("#pPlus").onclick=()=>{$("#pBoucles").value=(+$("#pBoucles").value||0)+1;majPlageForm();};
 const nouvelId=()=>Math.random().toString(36).slice(2,10);
-const modeParDefaut=()=>E?.niveaux?.mode_lecture??3;
-$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("soiree"),jours:[0,1,2,3,4],date:null,debut:"17:30",boucles:10,pause:0,memoire:R.memoires[0]?.id,mode_lecture:modeParDefaut(),active:true},true);
-$("#btAjoutDate").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("inauguration"),jours:[],date:"",debut:"18:00",boucles:5,pause:0,memoire:R.memoires[0]?.id,mode_lecture:modeParDefaut(),active:true},true);
+$("#btAjoutPlage").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("soiree"),jours:[0,1,2,3,4],date:null,debut:"17:30",boucles:10,pause:0,memoire:R.memoires[0]?.id,active:true},true);
+$("#btAjoutDate").onclick=()=>ouvrirPlage({id:nouvelId(),nom:t("inauguration"),jours:[],date:"",debut:"18:00",boucles:5,pause:0,memoire:R.memoires[0]?.id,active:true},true);
 $("#pValider").onclick=()=>{
   const {p,nouvelle}=plageEditee, datee=!$("#pBlocDate").hidden;
-  const q={...p,memoire:$("#pMemoire").value,mode_lecture:+$("#pMode").value,nom:$("#pNom").value.trim()||t("plage"),active:$("#pActive").checked,
+  const q={...p,memoire:$("#pMemoire").value,nom:$("#pNom").value.trim()||t("plage"),active:$("#pActive").checked,
     jours:datee?[]:$$("#pJours input").filter(c=>c.checked).map(c=>+c.value),date:datee?$("#pDate").value:null,
     eteint:datee&&$("#pEteint").checked,debut:$("#pDebut").value,boucles:Math.max(1,Math.round(+$("#pBoucles").value||1)),
     pause:Math.max(0,+$("#pPause").value||0)};
@@ -878,9 +954,11 @@ function afficherMemoires(){
     <label style="margin-top:0">${h(t("nom"))}</label><input data-m="${i}" data-c="nom" value="${h(m.nom)}">
     <div class="deux" style="grid-template-columns:1fr 110px"><div><label>${h(t("sequence"))}</label><select data-m="${i}" data-c="sequence">${optSeq(m.sequence)}</select></div>
     <div><label>${h(t("volume_pct"))}</label><input type="number" min="0" max="100" inputmode="numeric" class="num" data-m="${i}" data-c="volume" value="${Math.round((m.volume??1)*100)}"></div></div>
+    <label>${h(t("mode_lecture"))}</label><select data-m="${i}" data-c="mode_lecture">${Object.keys(MODES).map(k=>`<option value="${k}" ${+k===(m.mode_lecture??3)?"selected":""}>${h(modeTexte(+k))}</option>`).join("")}</select>
     <div class="boutons" style="justify-content:flex-end"><button class="b petit danger" data-suppr-m="${i}">${h(t("supprimer"))}</button></div></div>`).join("");
   $$("#listeMemoires [data-m]").forEach(inp=>inp.oninput=inp.onchange=()=>{const m=R.memoires[+inp.dataset.m],c=inp.dataset.c,v=inp.value;
-    if(c==="nom")m.nom=v;else if(c==="volume")m.volume=Math.max(0,Math.min(100,+v||0))/100;else m.sequence=+v;modifie();afficherPlanning();remplirCommande();});
+    if(c==="nom")m.nom=v;else if(c==="volume")m.volume=Math.max(0,Math.min(100,+v||0))/100;else if(c==="mode_lecture")m.mode_lecture=+v;else m.sequence=+v;
+    modifie();afficherPlanning();remplirCommande(c==="mode_lecture");});
   $$("[data-suppr-m]").forEach(b=>b.onclick=()=>{const m=R.memoires[+b.dataset.supprM];if(R.plages.some(p=>p.memoire===m.id&&!p.eteint))return toast(t("memoire_utilisee"),true);
     R.memoires.splice(+b.dataset.supprM,1);afficherMemoires();modifie();});
   $("#listeSequences").innerHTML=R.sequences.map((s,i)=>`<div class="carte secondaire">
@@ -896,10 +974,10 @@ function afficherMemoires(){
     R.sequences.splice(+b.dataset.supprS,1);afficherMemoires();modifie();});
   remplirCommande();
 }
-function remplirCommande(){const v=$("#cMemoire").value;optionsMemoires($("#cMemoire"),v&&memDe(v)?v:R.memoires[0]?.id);
-  const m=$("#cMode").value;optionsModes($("#cMode"),m!==""?+m:(E?.niveaux?.mode_lecture??3));}
+function remplirCommande(suivreMemoire){const v=$("#cMemoire").value;optionsMemoires($("#cMemoire"),v&&memDe(v)?v:R.memoires[0]?.id);
+  const m=$("#cMode").value;optionsModes($("#cMode"),m!==""&&!suivreMemoire?+m:memMode($("#cMemoire").value));}
 $("#btAjoutMem").onclick=()=>{const s=R.sequences[0];if(!s)return toast(t("sequence_utilisee"),true);
-  R.memoires.push({id:nouvelId(),nom:t("nouvelle_memoire",{n:R.memoires.length+1}),sequence:s.index,volume:1});afficherMemoires();modifie();};
+  R.memoires.push({id:nouvelId(),nom:t("nouvelle_memoire",{n:R.memoires.length+1}),sequence:s.index,volume:1,mode_lecture:3});afficherMemoires();modifie();};
 $("#btAjoutSeq").onclick=()=>{const idx=R.sequences.length?Math.max(...R.sequences.map(s=>s.index))+1:0;R.sequences.push({index:idx,nom:t("sequence")+" "+idx,duree:60});afficherMemoires();modifie();};
 
 // réglages
@@ -910,7 +988,7 @@ function listeAppareils(cle,conteneur){
 }
 function afficherReglages(){
   $("#rgNom").value=R.nom_installation||"";listeAppareils("minimads","#listeMinimads");listeAppareils("pixlites","#listePixlites");
-  $("#rgAttente").value=R.attente_demarrage_minimad;
+  $("#rgAttente").value=R.attente_demarrage_minimad;$("#ipRaspberry").value=R.raspberry_ip||"";
   $("#rgCommandes").value=JSON.stringify(R.commandes,null,1);$("#rgPort").value=R.port_osc;$("#rgPortRetour").value=R.port_retour??9000;$("#rgSsh").value=R.ssh_minimad;
   $("#rgLangue").value=LANGUE;
 }
@@ -926,6 +1004,16 @@ $("#btAjoutMinimad").onclick=()=>{R.minimads.push({nom:"MiniMad "+(R.minimads.le
 $("#btAjoutPixlite").onclick=()=>{R.pixlites.push({nom:t("appareil")+" "+(R.pixlites.length+1),ip:""});listeAppareils("pixlites","#listePixlites");modifie();};
 $("#btRebootMinimad").onclick=async()=>{if(await demander(t("reboot_q")))ordre({action:"redemarrer_minimad"},t("reboot_ok"));};
 $("#btEteindre").onclick=async()=>{if(await demander(t("eteindre_q")))ordre({action:"eteindre"},t("eteindre_ok"));};
+$("#ipRaspberry").oninput=e=>{R.raspberry_ip=e.target.value.trim();modifie();};
+async function echangerRaspberry(sens){
+  if(!await demander(t(sens==="recuperer"?"recuperer_q":"envoyer_pi_q")))return;
+  try{const r=await api.envoyer("POST","/api/raspberry",{sens,ip:$("#ipRaspberry").value.trim()});
+    if(sens==="recuperer"){R0=r;R=structuredClone(R0);changerLangue(R.langue||"fr");afficherTout();}
+    toast(t(sens==="recuperer"?"recupere":"envoye_pi"));}catch(e){toast(e.message,true);}
+}
+$("#btRecuperer").onclick=()=>echangerRaspberry("recuperer");
+$("#btEnvoyerPi").onclick=()=>echangerRaspberry("envoyer");
+$("#btCle").onclick=()=>{ordre({action:"cle_minimad",mot_de_passe:$("#mdpMinimad").value||"raspberry"},t("cle_envoyee"));$("#mdpMinimad").value="";};
 $("#btMaj").onclick=async()=>{const f=$("#fichierMaj").files[0];if(!f)return toast(t("choisis_zip"),true);
   const avant=E?.version;$("#resultatMaj").textContent=t("envoi");
   try{await api.envoyer("POST","/api/maj",f,true);$("#resultatMaj").textContent=t("maj_recue");
