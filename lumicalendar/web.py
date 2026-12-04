@@ -79,10 +79,19 @@ def oublier_jeton(jeton):
         _jetons.pop(jeton, None)
 
 
-def seulement_planning_change(nouveaux):
-    """Sans le code, un enregistrement ne peut changer que les plages."""
+def changement_regisseur_permis(nouveaux, planning_modifiable):
+    """Sans le code, un enregistrement ne peut changer que les plages (si permis) et le volume des mémoires
+    (« Garder ce volume dans la mémoire »)."""
     actuels = commun.valider(commun.lire_reglages())
-    return all(nouveaux.get(k) == v for k, v in actuels.items() if k != "plages")
+
+    def sans_volumes(r):
+        return [{k: v for k, v in m.items() if k != "volume"} for m in r.get("memoires", [])]
+
+    if sans_volumes(nouveaux) != sans_volumes(actuels):
+        return False
+    if not planning_modifiable and nouveaux.get("plages") != actuels.get("plages"):
+        return False
+    return all(nouveaux.get(k) == v for k, v in actuels.items() if k not in ("plages", "memoires"))
 
 
 def envoyer_ordre(ordre):
@@ -198,11 +207,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
         except ValueError:
             return self.repondre(400, {"erreur": "Réglages illisibles."})
         acces = commun.lire_acces()
-        if not self.deverrouille(acces):
-            if not acces["planning_modifiable"]:
-                return self.refuser("err_planning_verrouille")
-            if not seulement_planning_change(reglages):
-                return self.refuser()
+        if not self.deverrouille(acces) and not changement_regisseur_permis(reglages, acces["planning_modifiable"]):
+            return self.refuser("err_verrouille" if acces["planning_modifiable"] else "err_planning_verrouille")
         commun.ecrire_json_sur(commun.FICHIER_REGLAGES, reglages)
         self.repondre(200, reglages)
 

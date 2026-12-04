@@ -156,6 +156,7 @@ Dans **Réglages**, carte « Mode régisseur » : entre un code (4 caractères m
 
 - Sans le code, chaque téléphone ou ordinateur ne voit que **État** et **Planning**. Le cadenas en haut demande le code et ouvre tout le reste sur cet appareil (12 h, ou jusqu'à **Verrouiller**).
 - « Le régisseur peut modifier le planning » : décoché, il le consulte seulement.
+- Le régisseur peut aussi « Garder ce volume dans la mémoire » (seulement le volume, rien d'autre des mémoires).
 - Le serveur vérifie aussi : sans le code, il refuse tout ce qui n'est pas dans État ou Planning.
 - Code oublié : `sudo lumi effacer-code` sur le Raspberry. Sur le Mac : supprimer `acces.json` dans `~/Library/Application Support/LumiCalendar`.
 - Mac → Raspberry verrouillé : remplir « Code du Raspberry » dans la carte Raspberry avant « Lui envoyer ce planning ».

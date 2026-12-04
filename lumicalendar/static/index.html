@@ -787,7 +787,6 @@ function appliquerAcces(a){
   $$("nav.onglets button").forEach(b=>{if(!ONGLETS_REGISSEUR.includes(b.dataset.onglet))b.hidden=r;});
   const actif=$("nav.onglets button.actif")?.dataset.onglet;
   if(r&&!ONGLETS_REGISSEUR.includes(actif))ouvrirOnglet("etat");
-  $("#btEnrVol").hidden=r;
   const bt=$("#btVerrou");bt.hidden=!ACCES_CONNU||!ACCES.verrou;bt.classList.toggle("ferme",r);
   $("#anse").setAttribute("d",r?"M8 11V7a4 4 0 0 1 8 0v4":"M8 11V7a4 4 0 0 1 7.6-1.8");
   $("#btVerrouTexte").textContent=t(r?"deverrouiller":"verrouiller");bt.setAttribute("aria-label",t(r?"deverrouiller":"verrouiller"));

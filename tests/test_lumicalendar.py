@@ -494,6 +494,11 @@ class TestRegisseur(unittest.TestCase):
         r = self.req("GET", "/api/reglages")[1]
         r["plages"] = [plage()]
         self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 200)  # le planning, oui
+        r["memoires"][0]["volume"] = 0.4
+        self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 200)  # « Garder ce volume », oui
+        r["memoires"][0]["nom"] = "Renommée"
+        self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 403)  # le reste des mémoires, non
+        r["memoires"][0]["nom"] = self.req("GET", "/api/reglages")[1]["memoires"][0]["nom"]
         r["nom_installation"] = "Autre"
         self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 403)  # le reste, non
         self.assertEqual(self.req("PUT", "/api/reglages", r, **{"X-Lumi-Code": "1234"})[0], 200)  # Mac -> Raspberry
@@ -507,6 +512,9 @@ class TestRegisseur(unittest.TestCase):
         # planning en lecture seule
         self.req("POST", "/api/code", {"code": None, "planning_modifiable": False}, **{"X-Lumi-Jeton": j2})
         r = self.req("GET", "/api/reglages")[1]
+        r["memoires"][0]["volume"] = 0.8
+        self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 200)  # le volume reste permis
+        r["plages"] = []
         self.assertEqual(self.req("PUT", "/api/reglages", r)[0], 403)
         # verrouiller puis supprimer le code
         self.req("POST", "/api/verrouiller", {}, **{"X-Lumi-Jeton": j2})

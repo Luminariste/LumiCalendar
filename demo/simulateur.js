@@ -232,7 +232,7 @@
     const ref = pauseDepuis || ts;
     return {
       acces: { verrou: !!acces, ouvert: !acces || ouvert, planning_modifiable: acces ? acces.planning_modifiable : true },
-      version: "2.8.0 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
+      version: "2.8.1 (démo)", simulation: true, moteur_actif: true, horodatage: ts, maintenant: iso(t), mode: modeEtat, pret_dans: 0,
       boucle: boucle && { ...boucle, en_cours: ref < boucle.fin, ecoule: ref - boucle.debut }, pause_depuis: pauseDepuis,
       manuel: manuel && { ...manuel }, suspendu_jusqua: suspendu, plage_en_cours: pc && { ...pc },
       mode_mac: modeMac && { ...modeMac, minimads: modeMac.minimads.slice() },
@@ -350,7 +350,11 @@
         for (const p of corps.plages) if (!p.eteint && !corps.memoires.some(m => m.id === p.memoire)) {
           let s = TXT.err_memoire[corps.langue === "en" ? 1 : 0]; throw new Error(s.split("{nom}").join(p.nom));
         }
-        if (regisseur) { if (!acces.planning_modifiable) throw refus(); R = { ...clone(R), plages: clone(corps.plages) }; }
+        if (regisseur) {
+          const vol = {}; corps.memoires.forEach(m => { vol[m.id] = m.volume; });
+          R = { ...clone(R), memoires: R.memoires.map(m => ({ ...m, volume: vol[m.id] ?? m.volume })) };
+          if (acces.planning_modifiable) R.plages = clone(corps.plages);
+        }
         else R = clone(corps);
         noter("reglages_recharges"); return clone(R);
       }
